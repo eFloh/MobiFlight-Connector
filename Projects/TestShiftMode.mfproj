@@ -102,7 +102,7 @@
           "DeviceName": "Button_SHIFT_SW",
           "GUID": "083bca71-9a85-4a13-87cf-56471d3ecc5d",
           "Active": true,
-          "Name": "Neue Eingabe-Konfiguration",
+          "Name": "shifted",
           "Type": "InputConfigItem",
           "Controller": {
             "Name": "IFR1",
