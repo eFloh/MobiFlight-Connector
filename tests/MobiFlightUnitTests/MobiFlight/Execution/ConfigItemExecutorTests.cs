@@ -8,9 +8,11 @@ using MobiFlight.ProSim;
 using MobiFlight.SimConnectMSFS;
 using MobiFlight.xplane;
 using Moq;
+using Moq.Protected;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Xml;
 
 namespace MobiFlight.Tests
 {
@@ -74,6 +76,45 @@ namespace MobiFlight.Tests
 
             // Assert
             Assert.IsEmpty(updatedValues);
+        }
+
+        [TestMethod]
+        public void Execute_ShouldExecute_WhenConfigItemIsInactiveAndTested()
+        {
+            // Arrange
+            var cfg = new OutputConfigItem
+            {
+                Active = false,
+                TestValue = new ConnectorValue { type = FSUIPCOffsetType.Float, Float64 = 2 }
+            };
+            cfg.Modifiers.Items.Add(new Transformation() { Active = true, Expression = "$*10" });
+            var updatedValues = new ConcurrentDictionary<string, IConfigItem>();
+
+            // Act
+            executor.Execute(cfg, updatedValues, isTest: true);
+
+            // Assert
+            Assert.AreEqual("2", cfg.RawValue, "RawValue should be the test value");
+            Assert.AreEqual("20", cfg.Value, "The modifier should have been applied to the test value");
+        }
+
+        [TestMethod]
+        public void Execute_ShouldExecute_WhenNoSourceIsSet()
+        {
+            // Arrange
+            var cfg = new OutputConfigItem { Active = true };
+            cfg.Modifiers.Items.Add(new Transformation() { Active = true, Expression = "123" });
+
+            var updatedValues = new ConcurrentDictionary<string, IConfigItem>();
+
+            // Act
+            executor.Execute(cfg, updatedValues);
+
+            // Assert
+            Assert.HasCount(1, updatedValues);
+            Assert.AreEqual(new ConnectorValue().ToString(), cfg.RawValue, "RawValue should be the default ConnectorValue");
+            Assert.AreEqual("123", cfg.Value, "The modifier should have set it to 123");
+            Assert.IsFalse(cfg.Status.ContainsKey(ConfigItemStatusType.Source), "There should not be the error status for an empty source");
         }
 
         [TestMethod]
@@ -145,7 +186,7 @@ namespace MobiFlight.Tests
 
             // Arrange
             mockXplaneCache.Setup(c => c.IsConnected()).Returns(true);
-            
+
             // Act
             executor.Execute(cfg, updatedValues);
 
@@ -164,7 +205,7 @@ namespace MobiFlight.Tests
                 ProSimDataRef = new ProSimDataRef { Path = "test/dataref" }
             };
             var cfg = new OutputConfigItem { Active = true, Source = proSimSource };
-            
+
             var updatedValues = new ConcurrentDictionary<string, IConfigItem>();
             mockProSimCache.Setup(c => c.IsConnected()).Returns(false);
             mockProSimCache.Setup(c => c.readDataref(It.IsAny<string>())).Returns(0.0);
@@ -226,10 +267,10 @@ namespace MobiFlight.Tests
         public void ExecuteTestOn_ShouldExecuteDisplay_WhenDeviceTypeIsStepper_WithTestValueFromConfig()
         {
             // Arrange
-            var cfg = new OutputConfigItem { 
-                Controller = SerialNumber.CreateController("Test / SN-123"), 
-                DeviceType = MobiFlightStepper.TYPE, 
-                Device = new OutputConfig.Stepper { TestValue = 100 } 
+            var cfg = new OutputConfigItem
+            {
+                Controller = SerialNumber.CreateController("Test / SN-123"),
+                Device = new OutputConfig.Stepper { TestValue = 100 }
             };
 
             // Act
@@ -247,10 +288,10 @@ namespace MobiFlight.Tests
             var stepperAddress = "1";
             var rawSerial = "Test / SN-123";
             var serial = SerialNumber.ExtractSerial(rawSerial);
-            var cfg = new OutputConfigItem { 
-                Controller = SerialNumber.CreateController(rawSerial), 
-                DeviceType = MobiFlightStepper.TYPE, 
-                Device = new OutputConfig.Stepper { Address = stepperAddress, Name="Stepper", TestValue = 100 } 
+            var cfg = new OutputConfigItem
+            {
+                Controller = SerialNumber.CreateController(rawSerial),
+                Device = new OutputConfig.Stepper { Address = stepperAddress, Name = "Stepper", TestValue = 100 }
             };
 
             // Act
@@ -267,7 +308,6 @@ namespace MobiFlight.Tests
             var cfg = new OutputConfigItem
             {
                 Controller = SerialNumber.CreateController("Test / SN-123"),
-                DeviceType = MobiFlightServo.TYPE,
                 Device = new OutputConfig.Servo { Min = "0", Address = "1", Max = "180", MaxRotationPercent = "100", Name = "TestServo" },
             };
 
@@ -283,9 +323,9 @@ namespace MobiFlight.Tests
         {
             var testValue = new ConnectorValue() { type = FSUIPCOffsetType.Integer, Float64 = 100 };
             // Arrange
-            var cfg = new OutputConfigItem { 
-                Controller = SerialNumber.CreateController("Test / SN-123"), 
-                DeviceType = MobiFlightServo.TYPE, 
+            var cfg = new OutputConfigItem
+            {
+                Controller = SerialNumber.CreateController("Test / SN-123"),
                 Device = new OutputConfig.Servo { Min = "0", Address = "1", Max = "180", MaxRotationPercent = "100", Name = "TestServo" },
             };
 
@@ -300,7 +340,7 @@ namespace MobiFlight.Tests
         public void ExecuteTestOff_ShouldExecuteDisplay_WhenDeviceTypeIsServo()
         {
             // Arrange
-            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController("Test / SN-123"), DeviceType = MobiFlightServo.TYPE, Device = new OutputConfig.Servo { Min = "0", Address = "1", Max = "180", MaxRotationPercent = "100", Name = "TestServo" } };
+            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController("Test / SN-123"), Device = new OutputConfig.Servo { Min = "0", Address = "1", Max = "180", MaxRotationPercent = "100", Name = "TestServo" } };
 
             // Act
             executor.ExecuteTestOff(cfg);
@@ -317,7 +357,7 @@ namespace MobiFlight.Tests
             var serial = SerialNumber.ExtractSerial(rawSerial);
             var name = "TestCustomDevice";
             var msgType = 1;
-            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), DeviceType = MobiFlightCustomDevice.TYPE, Device = new OutputConfig.CustomDevice { CustomName = name, MessageType = msgType } };
+            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), Device = new OutputConfig.CustomDevice { CustomName = name, MessageType = msgType } };
             // Act
             executor.ExecuteTestOn(cfg);
             // Assert
@@ -333,7 +373,7 @@ namespace MobiFlight.Tests
             var serial = SerialNumber.ExtractSerial(rawSerial);
             var name = "TestCustomDevice";
             var msgType = 1;
-            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), DeviceType = MobiFlightCustomDevice.TYPE, Device = new OutputConfig.CustomDevice { CustomName = name, MessageType = msgType } };
+            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), Device = new OutputConfig.CustomDevice { CustomName = name, MessageType = msgType } };
             // Act
             executor.ExecuteTestOn(cfg, testValue);
             // Assert
@@ -348,7 +388,7 @@ namespace MobiFlight.Tests
             var serial = SerialNumber.ExtractSerial(rawSerial);
             var name = "TestCustomDevice";
             var msgType = 1;
-            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), DeviceType = MobiFlightCustomDevice.TYPE, Device = new OutputConfig.CustomDevice { CustomName = name, MessageType= msgType } };
+            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), Device = new OutputConfig.CustomDevice { CustomName = name, MessageType = msgType } };
             // Act
             executor.ExecuteTestOff(cfg);
             // Assert
@@ -362,11 +402,92 @@ namespace MobiFlight.Tests
             var rawSerial = "Test / SN-123";
             var serial = SerialNumber.ExtractSerial(rawSerial);
             var name = "TestOutput";
-            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), DeviceType = MobiFlightOutput.TYPE, Device = new OutputConfig.Output { Pin = name, PwmMode = false } };
+            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), Device = new OutputConfig.Output { Pin = name, PwmMode = false } };
             // Act
             executor.ExecuteTestOff(cfg);
             // Assert
             mockMobiFlightCache.Verify(m => m.SetValue(serial, name, "0"), Times.Once);
+        }
+
+        [TestMethod]
+        public void ExecuteTestOn_ShouldSetEveryPin_WhenJoystickOutputHasMultiplePins()
+        {
+            // Arrange
+            var joystick = new Mock<Joystick>(null, new JoystickDefinition() { InstanceName = "Joystick X" });
+            mockJoystickManager.Setup(m => m.GetJoystickBySerial("JS-123")).Returns(joystick.Object);
+            var cfg = new OutputConfigItem
+            {
+                Controller = new Controller { Name = "Joystick X", Serial = "JS-123" },
+                Device = new OutputConfig.Output { Pin = "LED A|LED B" }
+            };
+
+            // Act
+            executor.ExecuteTestOn(cfg, new ConnectorValue { type = FSUIPCOffsetType.Float, Float64 = 1 });
+
+            // Assert
+            joystick.Protected().Verify("OnSetOutputDeviceState", Times.Once(), "LED A", (byte)1);
+            joystick.Protected().Verify("OnSetOutputDeviceState", Times.Once(), "LED B", (byte)1);
+            joystick.Verify(j => j.UpdateOutputDeviceStates(), Times.Once());
+        }
+
+        [TestMethod]
+        public void ExecuteTestOn_ShouldSetEveryPin_WhenMobiFlightOutputHasMultiplePins()
+        {
+            // Arrange
+            var rawSerial = "Test / SN-123";
+            var serial = SerialNumber.ExtractSerial(rawSerial);
+            var cfg = new OutputConfigItem
+            {
+                Controller = SerialNumber.CreateController(rawSerial),
+                Device = new OutputConfig.Output { Pin = "LED A|LED B", PwmMode = false, Brightness = 255 }
+            };
+
+            // Act
+            executor.ExecuteTestOn(cfg, new ConnectorValue { type = FSUIPCOffsetType.Float, Float64 = 1 });
+
+            // Assert
+            mockMobiFlightCache.Verify(m => m.SetValue(serial, "LED A", "255"), Times.Once);
+            mockMobiFlightCache.Verify(m => m.SetValue(serial, "LED B", "255"), Times.Once);
+        }
+
+#if ARCAZE
+        [TestMethod]
+        public void ExecuteTestOn_ShouldSetEveryPin_WhenArcazeOutputHasMultiplePins()
+        {
+            // Arrange
+            var cfg = new OutputConfigItem
+            {
+                Controller = new Controller { Name = "Arcaze v5.54", Serial = "0123456789AB" },
+                Device = new OutputConfig.Output { Pin = "A01|C05", Brightness = 255 }
+            };
+
+            // Act
+            executor.ExecuteTestOn(cfg, new ConnectorValue { type = FSUIPCOffsetType.Float, Float64 = 1 });
+
+            // Assert
+            mockArcazeCache.Verify(m => m.setValue("0123456789AB", "A01", "255"), Times.Once);
+            mockArcazeCache.Verify(m => m.setValue("0123456789AB", "C05", "255"), Times.Once);
+        }
+#endif
+
+        [TestMethod]
+        public void ExecuteTestOn_ShouldSetEveryPin_WhenMidiBoardOutputHasMultiplePins()
+        {
+            // Arrange
+            var midiBoard = new Mock<MidiBoard>(null, null, "MIDI Controller", new MidiBoardDefinition() { InstanceName = "MIDI Controller" });
+            mockMidiBoardManager.Setup(m => m.GetMidiBoardBySerial("MI-123")).Returns(midiBoard.Object);
+            var cfg = new OutputConfigItem
+            {
+                Controller = new Controller { Name = "MIDI Controller", Serial = "MI-123" },
+                Device = new OutputConfig.Output { Pin = "Note 1|Note 2" }
+            };
+
+            // Act
+            executor.ExecuteTestOn(cfg, new ConnectorValue { type = FSUIPCOffsetType.Float, Float64 = 1 });
+
+            // Assert
+            midiBoard.Verify(m => m.SetOutputDeviceState("Note 1", 1), Times.Once());
+            midiBoard.Verify(m => m.SetOutputDeviceState("Note 2", 1), Times.Once());
         }
 
         [TestMethod]
@@ -378,7 +499,7 @@ namespace MobiFlight.Tests
             var name = "TestOutput";
             var address = "0x27";
             var expectedTestLine = "1234567890";
-            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController("Test / SN-123"), DeviceType = OutputConfig.LcdDisplay.DeprecatedType, Device = new OutputConfig.LcdDisplay { Name = name, Address = address } };
+            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController("Test / SN-123"), Device = new OutputConfig.LcdDisplay { Name = name, Address = address } };
             // Act
             executor.ExecuteTestOn(cfg);
             // Assert
@@ -393,7 +514,7 @@ namespace MobiFlight.Tests
             var serial = SerialNumber.ExtractSerial(rawSerial);
             var name = "TestOutput";
             var address = "0x27";
-            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController("Test / SN-123"), DeviceType = OutputConfig.LcdDisplay.DeprecatedType, Device = new OutputConfig.LcdDisplay { Name = name, Address = address } };
+            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController("Test / SN-123"), Device = new OutputConfig.LcdDisplay { Name = name, Address = address } };
             var testValue = new ConnectorValue() { type = FSUIPCOffsetType.String, String = "Test" };
             // Act
             executor.ExecuteTestOn(cfg, testValue);
@@ -402,7 +523,7 @@ namespace MobiFlight.Tests
         }
 
         [TestMethod]
-        public void ExecuteTestOff_ShouldExecuteDisplay_WhenDeviceTypeIsLcdDisplayDeprecatedType() 
+        public void ExecuteTestOff_ShouldExecuteDisplay_WhenDeviceTypeIsLcdDisplayDeprecatedType()
         {
             // Arrange
             var rawSerial = "Test / SN-123";
@@ -410,7 +531,7 @@ namespace MobiFlight.Tests
             var name = "TestOutput";
             var address = "0x27";
             var expectedEmptyLine = new string(' ', 20 * 4);
-            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController("Test / SN-123"), DeviceType = OutputConfig.LcdDisplay.DeprecatedType, Device = new OutputConfig.LcdDisplay { Name = name, Address= address } };
+            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController("Test / SN-123"), Device = new OutputConfig.LcdDisplay { Name = name, Address = address } };
             // Act
             executor.ExecuteTestOff(cfg);
             // Assert
@@ -424,11 +545,33 @@ namespace MobiFlight.Tests
             var rawSerial = "Test / SN-123";
             var serial = SerialNumber.ExtractSerial(rawSerial);
             var pin = "0|2";
-            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), DeviceType = MobiFlightShiftRegister.TYPE, Device = new OutputConfig.ShiftRegister { Address = "Shifter01", PWM = false, Pin = pin } };
+            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), Device = new OutputConfig.ShiftRegister { Address = "Shifter01", PWM = false, Pin = pin } };
             // Act
             executor.ExecuteTestOff(cfg);
             // Assert
             mockMobiFlightCache.Verify(m => m.SetShiftRegisterOutput(serial, "Shifter01", pin, "0"), Times.Once);
+        }
+
+        [TestMethod]
+        public void ExecuteTestOn_ShouldExecuteDisplay_WhenDeviceTypeIsLedModule()
+        {
+            // Arrange
+            var rawSerial = "Test / SN-123";
+            var serial = SerialNumber.ExtractSerial(rawSerial);
+            var address = "1";
+            var onValue = "1234567890";
+
+            var cfg = new OutputConfigItem
+            {
+                Controller = SerialNumber.CreateController(rawSerial),
+                Device = new OutputConfig.LedModule { DisplayLedAddress = address }
+            };
+
+            // Act
+            executor.ExecuteTestOn(cfg);
+
+            // Assert
+            mockMobiFlightCache.Verify(m => m.SetDisplay(serial, address, It.IsAny<byte>(), It.IsAny<List<string>>(), It.IsAny<List<string>>(), onValue, It.IsAny<bool>()), Times.Once);
         }
 
         [TestMethod]
@@ -440,9 +583,14 @@ namespace MobiFlight.Tests
             var address = "1";
             var stopValue = "        ";
 
-            var cfg = new OutputConfigItem { Controller = SerialNumber.CreateController(rawSerial), DeviceType = MobiFlightLedModule.TYPE, Device = new OutputConfig.LedModule { DisplayLedAddress = address } };
+            var cfg = new OutputConfigItem { 
+                Controller = SerialNumber.CreateController(rawSerial), 
+                Device = new OutputConfig.LedModule { DisplayLedAddress = address } 
+            };
+
             // Act
             executor.ExecuteTestOff(cfg);
+            
             // Assert
             mockMobiFlightCache.Verify(m => m.SetDisplay(serial, address, It.IsAny<byte>(), It.IsAny<List<string>>(), It.IsAny<List<string>>(), stopValue, It.IsAny<bool>()), Times.Once);
         }
@@ -454,7 +602,6 @@ namespace MobiFlight.Tests
             var cfg = new OutputConfigItem
             {
                 Controller = SerialNumber.CreateController("Test / SN-123"),
-                DeviceType = MobiFlightOutput.TYPE,
                 Device = new OutputConfig.Output
                 {
                     PwmMode = false,
@@ -476,7 +623,6 @@ namespace MobiFlight.Tests
             var cfg = new OutputConfigItem
             {
                 Controller = SerialNumber.CreateController("Test / SN-123"),
-                DeviceType = MobiFlightOutput.TYPE,
                 Device = new OutputConfig.Output
                 {
                     PwmMode = true,
@@ -498,8 +644,8 @@ namespace MobiFlight.Tests
             var cfg = new OutputConfigItem
             {
                 Controller = SerialNumber.CreateController("Test / SN-123"),
-                DeviceType = MobiFlightShiftRegister.TYPE,
-                Device = new OutputConfig.ShiftRegister { 
+                Device = new OutputConfig.ShiftRegister
+                {
                     Address = "Shifter01",
                     PWM = false,
                     Pin = "1",
@@ -520,7 +666,6 @@ namespace MobiFlight.Tests
             var cfg = new OutputConfigItem
             {
                 Controller = SerialNumber.CreateController("Test / SN-123"),
-                DeviceType = MobiFlightShiftRegister.TYPE,
                 Device = new OutputConfig.ShiftRegister
                 {
                     Address = "Shifter01",
@@ -533,7 +678,24 @@ namespace MobiFlight.Tests
             executor.ExecuteTestOn(cfg, new ConnectorValue() { type = FSUIPCOffsetType.Float, Float64 = 0.15 });
 
             // Assert
-            mockMobiFlightCache.Verify(m => m.SetShiftRegisterOutput("SN-123", "Shifter01", "1" , "0.15"), Times.Once);
+            mockMobiFlightCache.Verify(m => m.SetShiftRegisterOutput("SN-123", "Shifter01", "1", "0.15"), Times.Once);
+        }
+
+        [TestMethod]
+        public void Execute_ShouldReportMissingConfigRef_WhenReferencedConfigItemWasDeleted()
+        {
+            // Arrange
+            var cfg = new OutputConfigItem { Active = true };
+            cfg.ConfigRefs.Add(new ConfigRef { Active = true, Ref = "deleted-guid", Placeholder = "#" });
+            configItems.Add(cfg);
+            var updatedValues = new ConcurrentDictionary<string, IConfigItem>();
+
+            // Act
+            executor.Execute(cfg, updatedValues);
+
+            // Assert
+            Assert.AreEqual("Missing", cfg.Status[ConfigItemStatusType.ConfigRef]);
+            Assert.HasCount(1, updatedValues);
         }
 
         [TestMethod]
@@ -629,7 +791,6 @@ namespace MobiFlight.Tests
                 Active = true,
                 Name = "Test Config with Error",
                 Controller = SerialNumber.CreateController("Test / SN-123"),
-                DeviceType = MobiFlightOutput.TYPE,
                 Device = new OutputConfig.Output { Pin = "1" },
                 Source = new VariableSource() { MobiFlightVariable = variable }
             };
@@ -638,7 +799,7 @@ namespace MobiFlight.Tests
 
             // Mock the variable source to return a value
             mockMobiFlightCache.Setup(m => m.GetMobiFlightVariable(It.IsAny<string>())).Returns(variable);
-            
+
             // Mock an error during SetValue execution
             mockMobiFlightCache
                 .Setup(m => m.SetValue(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
@@ -646,7 +807,7 @@ namespace MobiFlight.Tests
 
             // Act
             executor.Execute(cfg, updatedValues);
-            
+
             // Assert
             Assert.IsTrue(cfg.Status.ContainsKey(ConfigItemStatusType.Device), "Config item should have device error status");
             Assert.AreEqual("ExecutionError", cfg.Status[ConfigItemStatusType.Device], "Error status should indicate execution error");
@@ -667,9 +828,9 @@ namespace MobiFlight.Tests
                 Active = true,
                 Name = "Test Config without Controller",
                 Controller = null,
-                DeviceType = "InputAction",
                 Source = new VariableSource() { MobiFlightVariable = variable },
-                AnalogInputConfig = new AnalogInputConfig { 
+                AnalogInputConfig = new AnalogInputConfig
+                {
                     onChange = new VariableInputAction { Variable = variable }
                 }
             };
@@ -682,5 +843,73 @@ namespace MobiFlight.Tests
             // Assert
             Assert.HasCount(0, cfg.Status.Keys, "Config should not have any errors");
         }
+
+        [TestMethod]
+        public void Execute_ShouldPassFloatValueToInputAction()
+        {
+            // Arrange
+            var variable = new MobiFlightVariable()
+            {
+                Name = "TestVar",
+                Number = 12.5
+            };
+
+            mockMobiFlightCache
+                .Setup(m => m.GetMobiFlightVariable(It.IsAny<string>()))
+                .Returns(variable);
+
+            var action = new TrackingInputAction();
+
+            var cfg = new OutputConfigItem
+            {
+                GUID = Guid.NewGuid().ToString(),
+                Active = true,
+                Controller = null,
+                Source = new VariableSource()
+                {
+                    MobiFlightVariable = variable
+                },
+                AnalogInputConfig = new AnalogInputConfig()
+                {
+                    onChange = action
+                }
+            };
+
+            var updatedValues = new ConcurrentDictionary<string, IConfigItem>();
+
+            // Act
+            executor.Execute(cfg, updatedValues);
+
+            // Assert
+            Assert.IsNotNull(action.LastArgs);
+            Assert.AreEqual(12.5, action.LastArgs.Value);
+            Assert.IsNull(action.LastArgs.StrValue);
+        }
+        private class TrackingInputAction : InputAction
+        {
+            public InputEventArgs LastArgs { get; private set; }
+
+            public override object Clone()
+            {
+                return new TrackingInputAction();
+            }
+
+            public override void ReadXml(XmlReader reader)
+            {
+            }
+
+            public override void WriteXml(XmlWriter writer)
+            {
+            }
+
+            public override void execute(
+                CacheCollection cacheCollection,
+                InputEventArgs e,
+                List<ConfigRefValue> configRefs)
+            {
+                LastArgs = (InputEventArgs)e.Clone();
+            }
+        }
     }
+
 }

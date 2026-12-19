@@ -1,5 +1,7 @@
 import { ExecutionState } from "../src/types/messages"
 import { test, expect } from "./fixtures"
+import msfsPresetsResponse from "./data/inputaction/msfspresets.testdata.json" with { type: "json" }
+import xplanePresetsResponse from "./data/inputaction/xplanepresets.testdata.json" with { type: "json" }
 
 test.describe("Project view tests", () => {
   test("Confirm empty project view content and actions", async ({
@@ -302,6 +304,7 @@ test.describe("Project settings modal features", () => {
         simLabel: "Microsoft Flight Simulator",
         fsuipc: { click: false, use: false },
         prosim: { click: false, use: false },
+        aircraft: [{ Vendor: "Microsoft", Name: "Generic" }],
       },
       {
         name: "MSFS with FSUIPC",
@@ -309,6 +312,7 @@ test.describe("Project settings modal features", () => {
         simLabel: "Microsoft Flight Simulator",
         fsuipc: { click: true, use: true },
         prosim: { click: false, use: false },
+        aircraft: [{ Vendor: "Microsoft", Name: "Generic" }],
       },
       {
         name: "X-Plane",
@@ -316,6 +320,7 @@ test.describe("Project settings modal features", () => {
         simLabel: "X-Plane",
         fsuipc: { click: false, use: false },
         prosim: { click: false, use: false },
+        aircraft: [{ Vendor: "Laminar Research", Name: "Generic" }],
       },
       {
         name: "Prepar3D",
@@ -323,6 +328,7 @@ test.describe("Project settings modal features", () => {
         simLabel: "Prepar3D",
         fsuipc: { click: false, use: true },
         prosim: { click: false, use: false },
+        aircraft: [],
       },
       {
         name: "FSX / FS2004",
@@ -330,6 +336,7 @@ test.describe("Project settings modal features", () => {
         simLabel: "FSX / FS2004",
         fsuipc: { click: false, use: true },
         prosim: { click: false, use: false },
+        aircraft: [],
       },
       {
         name: "MSFS with ProSim",
@@ -337,6 +344,7 @@ test.describe("Project settings modal features", () => {
         simLabel: "Microsoft Flight Simulator",
         fsuipc: { click: false, use: false },
         prosim: { click: true, use: true },
+        aircraft: [{ Vendor: "Microsoft", Name: "Generic" }],
       },
     ]
 
@@ -362,6 +370,19 @@ test.describe("Project settings modal features", () => {
         await prosimCheckbox.check()
       }
 
+      for (const aircraft of option.aircraft ?? []) {
+        const badgeLabel = `${aircraft.Vendor} - ${aircraft.Name}`
+        const aircraftOption = createProjectDialog.getByText(badgeLabel)
+        await expect(aircraftOption).toBeVisible()
+      }
+
+      if (option.aircraft?.length === 0) {
+        const noAircraftOptionHint = createProjectDialog.getByText(
+          "Aircraft selection is not supported for this sim.",
+        )
+        await expect(noAircraftOptionHint).toBeVisible()
+      }
+
       await createButton.click()
       await expect(createProjectDialog).not.toBeVisible()
       const postedCommands =
@@ -378,6 +399,12 @@ test.describe("Project settings modal features", () => {
       expect(lastCommand.payload.options.project.Features.ProSim).toEqual(
         option.prosim.use,
       )
+
+      if (option.aircraft.length > 0) {
+        expect(lastCommand.payload.options.project.Aircraft).toEqual(
+          option.aircraft,
+        )
+      }
     }
   })
 
@@ -528,6 +555,321 @@ test.describe("Project settings modal features", () => {
     await projectNameInput.press("Backspace")
 
     await expect(projectNameInput).toHaveValue("Test Project With ")
+  })
+
+  test("Verify aircraft list is sorted alphabetically by name then vendor", async ({
+    dashboardPage,
+    page,
+  }) => {
+    await dashboardPage.gotoPage()
+    await page.route(
+      "*/**/presets/msfs2020_hubhop_presets.json",
+      async (route) => {
+        await route.fulfill({ json: msfsPresetsResponse })
+      },
+    )
+    await page.route(
+      "*/**/presets/xplane_hubhop_presets.json",
+      async (route) => {
+        await route.fulfill({ json: xplanePresetsResponse })
+      },
+    )
+
+    const createProjectButton = page.getByRole("button", { name: "Project" })
+    const createProjectDialog = page.getByRole("dialog", {
+      name: "Create New Project",
+    })
+    const projectNameInput = createProjectDialog.getByLabel("Project Name")
+    await createProjectButton.click()
+    await projectNameInput.fill("Aircraft sort test")
+
+    // verify badges are showing
+    const msGenericBadge = createProjectDialog.getByText("Microsoft - Generic")
+    await expect(msGenericBadge).toBeVisible()
+
+    const editAircraftButton = createProjectDialog.getByRole("button", {
+      name: "Edit aircraft list",
+    })
+    await editAircraftButton.click()
+
+    const projectAircraftDialog = page.getByTestId("project-aircraft-drawer")
+    await expect(projectAircraftDialog).toBeVisible()
+
+    // Find the list of available aircraft on the page
+    const availableAircraftList = page.locator(
+      '[data-testid="available-aircraft-list"] [role="option"]',
+    )
+    await expect(availableAircraftList.first()).toBeVisible()
+
+    // Get the list of every aircraft in the list and pull out the name and vendor.
+    const items = await availableAircraftList.evaluateAll((aircraftEntry) =>
+      aircraftEntry.map((element) => ({
+        name: (element.getAttribute("data-aircraft-name") || "").trim(),
+        vendor: (element.getAttribute("data-aircraft-vendor") || "").trim(),
+      })),
+    )
+
+    // Sort the entries by name and then vendor and compare to the original list to ensure they are sorted correctly.
+    // The [...items] is necessary to create a new array that's sorted, instead of sorting the original items array.
+    const sorted = [...items]
+      .sort((a, b) => a.vendor.localeCompare(b.vendor || "") || 0)
+      .sort((a, b) => a.name.localeCompare(b.name || "") || 0)
+
+    expect(items).toEqual(sorted)
+  })
+
+  test("Edit aircraft list selection", async ({ dashboardPage, page }) => {
+    await dashboardPage.gotoPage()
+    await page.route(
+      "*/**/presets/msfs2020_hubhop_presets.json",
+      async (route) => {
+        await route.fulfill({ json: msfsPresetsResponse })
+      },
+    )
+    await page.route(
+      "*/**/presets/xplane_hubhop_presets.json",
+      async (route) => {
+        await route.fulfill({ json: xplanePresetsResponse })
+      },
+    )
+
+    const createProjectButton = page.getByRole("button", { name: "Project" })
+    const createProjectDialog = page.getByRole("dialog", {
+      name: "Create New Project",
+    })
+    const projectNameInput = createProjectDialog.getByLabel("Project Name")
+    await createProjectButton.click()
+    await projectNameInput.fill("Aircraft selection test")
+
+    // verify badges are showing
+    const msGenericBadge = createProjectDialog.getByText("Microsoft - Generic")
+    await expect(msGenericBadge).toBeVisible()
+
+    const editAircraftButton = createProjectDialog.getByRole("button", {
+      name: "Edit aircraft list",
+    })
+    await editAircraftButton.click()
+
+    const projectAircraftDialog = page.getByTestId("project-aircraft-drawer")
+    await expect(projectAircraftDialog).toBeVisible()
+
+    const selectedAircraftList = projectAircraftDialog.getByRole("listbox", {
+      name: "Selected Aircraft",
+    })
+    const availableAircraftList = projectAircraftDialog.getByRole("listbox", {
+      name: "Available Aircraft",
+    })
+    const selectedAircraftOptions = selectedAircraftList.getByRole("option")
+    const availableAircraftOptions = availableAircraftList.getByRole("option")
+
+    // Verify initial state of aircraft lists
+    await expect(selectedAircraftList).toBeVisible()
+    await expect(availableAircraftList).toBeVisible()
+    await expect(selectedAircraftOptions).toHaveCount(1)
+    await expect(availableAircraftOptions).toHaveCount(2)
+
+    // Verify clicking on an available aircraft option adds it to the selected list
+    await availableAircraftOptions.first().click()
+    await expect(selectedAircraftOptions).toHaveCount(2)
+    await expect(availableAircraftOptions).toHaveCount(1)
+    await availableAircraftOptions.first().click()
+    await expect(selectedAircraftOptions).toHaveCount(3)
+    await expect(availableAircraftOptions).toHaveCount(0)
+    // and a message is displayed
+    await expect(
+      projectAircraftDialog.getByText("No aircraft available.", {
+        exact: true,
+      }),
+    ).toBeVisible()
+
+    // Verify clicking on a selected aircraft option removes it from the selected list
+    await selectedAircraftOptions.first().click()
+    await expect(selectedAircraftOptions).toHaveCount(2)
+    await expect(availableAircraftOptions).toHaveCount(1)
+
+    await selectedAircraftOptions.first().click()
+    await expect(selectedAircraftOptions).toHaveCount(1)
+    await expect(availableAircraftOptions).toHaveCount(2)
+
+    await selectedAircraftOptions.first().click()
+    await expect(selectedAircraftOptions).toHaveCount(0)
+    await expect(availableAircraftOptions).toHaveCount(3)
+    // and a message is displayed
+    await expect(
+      projectAircraftDialog.getByText(
+        "No aircraft selected. No filter will apply. All presets will be available.",
+        {
+          exact: true,
+        },
+      ),
+    ).toBeVisible()
+
+    // Now re-add the first available aircraft
+    // so that we can verify that the badge shows correct value
+    await availableAircraftOptions.first().click()
+
+    // Close drawer
+    const goBackButton = page.getByRole("button", {
+      name: "Go back",
+    })
+
+    await goBackButton.click()
+    await expect(projectAircraftDialog).not.toBeVisible()
+
+    await expect(msGenericBadge).not.toBeVisible()
+    const c172Badge = createProjectDialog.getByText("Microsoft - C172")
+    await expect(c172Badge).toBeVisible()
+
+    // we don't check for correct project message
+    // this is covered by the "Create new project in modal" test
+  })
+
+  test("Clicking on aircraft list checkbox only adds one aircraft at a time", async ({
+    dashboardPage,
+    page,
+  }) => {
+    // this was a bug because of two event handlers firing
+    // https://github.com/MobiFlight/MobiFlight-Connector/issues/3085
+
+    await dashboardPage.gotoPage()
+    await page.route(
+      "*/**/presets/msfs2020_hubhop_presets.json",
+      async (route) => {
+        await route.fulfill({ json: msfsPresetsResponse })
+      },
+    )
+    await page.route(
+      "*/**/presets/xplane_hubhop_presets.json",
+      async (route) => {
+        await route.fulfill({ json: xplanePresetsResponse })
+      },
+    )
+
+    const createProjectButton = page.getByRole("button", { name: "Project" })
+    const createProjectDialog = page.getByRole("dialog", {
+      name: "Create New Project",
+    })
+    const editAircraftButton = createProjectDialog.getByRole("button", {
+      name: "Edit aircraft list",
+    })
+    const projectAircraftDialog = page.getByTestId("project-aircraft-drawer")
+
+    // create a new project with default aircraft selected
+    await createProjectButton.click()
+    await editAircraftButton.click()
+    await expect(projectAircraftDialog).toBeVisible()
+
+    const selectedAircraftList = projectAircraftDialog.getByRole("listbox", {
+      name: "Selected Aircraft",
+    })
+    const availableAircraftList = projectAircraftDialog.getByRole("listbox", {
+      name: "Available Aircraft",
+    })
+    const selectedAircraftOptions = selectedAircraftList.getByRole("option")
+    const availableAircraftOptions = availableAircraftList.getByRole("option")
+
+    // verify initial state
+    await expect(selectedAircraftList).toBeVisible()
+    await expect(availableAircraftList).toBeVisible()
+    await expect(selectedAircraftOptions).toHaveCount(1)
+    await expect(availableAircraftOptions).toHaveCount(2)
+
+    // explicitly click on the checkbox of the first available aircraft option
+    await availableAircraftOptions.first().getByRole("checkbox").click()
+
+    // only one aircraft should be added to the selected list, and
+    // the available list should be showing one less aircraft
+    await expect(selectedAircraftOptions).toHaveCount(2)
+    await expect(availableAircraftOptions).toHaveCount(1)
+
+    // explicitly click on the checkbox of the first selected aircraft option
+    await selectedAircraftOptions.first().getByRole("checkbox").click()
+
+    // only one aircraft should be removed from the selected list, and
+    // the available list should have one more aircraft
+    await expect(selectedAircraftOptions).toHaveCount(1)
+    await expect(availableAircraftOptions).toHaveCount(2)
+  })
+
+  test("Aircraft editor drawer closes only via Go Back button", async ({
+    dashboardPage,
+    page,
+  }) => {
+    await dashboardPage.gotoPage()
+    const createProjectButton = page.getByRole("button", { name: "Project" })
+    const createProjectDialog = page.getByRole("dialog", {
+      name: "Create New Project",
+    })
+    const editAircraftButton = createProjectDialog.getByRole("button", {
+      name: "Edit aircraft list",
+    })
+    const projectAircraftDialog = page.getByTestId("project-aircraft-drawer")
+
+    // create a new project with default aircraft selected
+    await createProjectButton.click()
+    await editAircraftButton.click()
+    await expect(projectAircraftDialog).toBeVisible()
+
+    const goBackButton = page.getByRole("button", { name: "Go back" })
+    await expect(goBackButton).toBeVisible()
+
+    // Hitting Escape should not close the drawer
+    await page.keyboard.press("Escape")
+    await expect(goBackButton).toBeVisible()
+
+    // Clicking outside the drawer should not close the drawer
+    await page.mouse.click(0, 0)
+    await expect(goBackButton).toBeVisible()
+
+    // Clicking the Go Back button should close the drawer
+    await goBackButton.click()
+    await expect(goBackButton).not.toBeVisible()
+    await expect(projectAircraftDialog).not.toBeVisible()
+  })
+  test("Create project dialog - Create and Cancel buttons are visible on small screens without scrolling", async ({
+    dashboardPage,
+    page,
+  }) => {
+    await dashboardPage.gotoPage()
+    await page.setViewportSize({ width: 803, height: 533 })
+    await page
+      .getByTestId("project-main-card")
+      .getByRole("button", { name: "Project" })
+      .click()
+    const createProjectDialog = page.getByRole("dialog", {
+      name: "Create New Project",
+    })
+    await expect(createProjectDialog).toBeVisible()
+    const projectCreateButton = createProjectDialog.getByRole("button", {
+      name: "Create",
+    })
+    const projectCancelButton = createProjectDialog.getByRole("button", {
+      name: "Cancel",
+    })
+    // If overflow works correctly, the two buttons will be visible in the viewport.
+    await expect(projectCreateButton).toBeInViewport()
+    await expect(projectCancelButton).toBeInViewport()
+  })
+
+  test("Create project dialog - Aircraft settings are visible without scrolling at the default window size", async ({
+    dashboardPage,
+    page,
+  }) => {
+    await dashboardPage.gotoPage()
+    // Close to the size of the frontend in the default MobiFlight window
+    await page.setViewportSize({ width: 1008, height: 700 })
+    await page
+      .getByTestId("project-main-card")
+      .getByRole("button", { name: "Project" })
+      .click()
+    const createProjectDialog = page.getByRole("dialog", {
+      name: "Create New Project",
+    })
+    await expect(createProjectDialog).toBeVisible()
+
+    // The aircraft are clipped by the scroll area if the dialog is too short
+    const defaultAircraft = createProjectDialog.getByText("Microsoft - Generic")
+    await expect(defaultAircraft).toBeInViewport({ ratio: 1 })
   })
 })
 
@@ -713,8 +1055,8 @@ test.describe("Project list view tests", () => {
   })
 })
 
-test.describe("Asynchronous save tests", () => {
-  test("Confirm correct handling when saving is successful", async ({
+test.describe("Pending changes dialog tests", () => {
+  test("Confirm correct handling when changes are discarded", async ({
     dashboardPage,
     page,
   }) => {
@@ -726,54 +1068,40 @@ test.describe("Asynchronous save tests", () => {
     const recentProjectsList = page.getByTestId("recent-projects-list")
     const projectItems = recentProjectsList.getByTestId("project-list-item")
     const secondProject = projectItems.nth(1)
-    const confirmDialog = page.getByRole("dialog", {
-      name: "Unsaved Changes",
-    })
-    const saveButton = confirmDialog.getByRole("button", {
-      name: "Save changes",
-    })
-    const overlay = page.getByTestId("loader-overlay")
 
-    // Simulate unsaved changes
+    const confirmDialog = page.getByRole("dialog", {
+      name: "Discard changes?",
+    })
+
+    const discardButton = confirmDialog.getByRole("button", {
+      name: "Discard changes",
+    })
+
     await mobiFlightPage.updateProjectState({
       HasChanged: true,
       SaveStatus: "idle",
     })
 
-    // Click on second project to trigger loading it
+    await mobiFlightPage.clearTrackedCommands()
+
     await secondProject.click()
     await expect(confirmDialog).toBeVisible()
 
-    await saveButton.click()
+    await discardButton.click()
     await expect(confirmDialog).not.toBeVisible()
 
-    let postedCommands = await dashboardPage.mobiFlightPage.getTrackedCommands()
-    let lastCommand = postedCommands!.pop()
-    expect(lastCommand.key).toEqual("CommandMainMenu")
-    expect(lastCommand.payload.action).toEqual("file.save")
+    const postedCommands = await mobiFlightPage.getTrackedCommands()
+    expect(postedCommands).toHaveLength(1)
 
-    // Simulate save started
-    await mobiFlightPage.updateProjectState({ SaveStatus: "saving" })
-    await expect(overlay).toBeVisible()
-
-    // Simulate save completed
-    await mobiFlightPage.updateProjectState({
-      SaveStatus: "success",
-      HasChanged: false,
-    })
-    await expect(overlay).not.toBeVisible()
-
-    postedCommands = await dashboardPage.mobiFlightPage.getTrackedCommands()
-    lastCommand = postedCommands!.pop()
-
+    const lastCommand = postedCommands!.pop()
     expect(lastCommand.key).toEqual("CommandMainMenu")
     expect(lastCommand.payload.action).toEqual("file.recent")
     expect(lastCommand.payload.options.project).toEqual(
-      dashboardPage.mobiFlightPage.getRecentProjects()[1],
+      mobiFlightPage.getRecentProjects()[1],
     )
   })
 
-  test("Confirm correct handling when saving is cancelled", async ({
+  test("Confirm correct handling when navigation is cancelled", async ({
     dashboardPage,
     page,
   }) => {
@@ -785,46 +1113,110 @@ test.describe("Asynchronous save tests", () => {
     const recentProjectsList = page.getByTestId("recent-projects-list")
     const projectItems = recentProjectsList.getByTestId("project-list-item")
     const secondProject = projectItems.nth(1)
+
     const confirmDialog = page.getByRole("dialog", {
-      name: "Unsaved Changes",
+      name: "Discard changes?",
     })
-    const saveButton = confirmDialog.getByRole("button", {
-      name: "Save changes",
+
+    const cancelButton = confirmDialog.getByRole("button", {
+      name: "Keep editing",
     })
-    const overlay = page.getByTestId("loader-overlay")
 
-    // Simulate unsaved changes
-    await mobiFlightPage.updateProjectState({ HasChanged: true })
+    await mobiFlightPage.updateProjectState({
+      HasChanged: true,
+      SaveStatus: "idle",
+    })
 
-    // Click on second project to trigger loading it
+    await mobiFlightPage.clearTrackedCommands()
+
     await secondProject.click()
     await expect(confirmDialog).toBeVisible()
 
-    await saveButton.click()
+    await cancelButton.click()
     await expect(confirmDialog).not.toBeVisible()
 
-    let postedCommands = await dashboardPage.mobiFlightPage.getTrackedCommands()
-    let lastCommand = postedCommands!.pop()
-    expect(lastCommand.key).toEqual("CommandMainMenu")
-    expect(lastCommand.payload.action).toEqual("file.save")
+    const postedCommands = await mobiFlightPage.getTrackedCommands()
+    expect(postedCommands).toHaveLength(0)
+
+    await expect(page).toHaveURL(/.*\/home((\/|\?).*)?/)
+  })
+
+  test("Confirm shutdown command is sent when changes are discarded", async ({
+    dashboardPage,
+    page,
+  }) => {
+    await dashboardPage.gotoPage()
+
+    const mobiFlightPage = dashboardPage.mobiFlightPage
+
+    await mobiFlightPage.trackCommand("CommandShutdown")
     await mobiFlightPage.clearTrackedCommands()
 
-    // Simulate save started
-    await mobiFlightPage.updateProjectState({ SaveStatus: "saving" })
-    await expect(overlay).toBeVisible()
-
-    // Simulate save completed
-    await mobiFlightPage.updateProjectState({
-      SaveStatus: "cancelled",
-      HasChanged: true,
+    await mobiFlightPage.publishMessage({
+      key: "ShutdownConfirmationRequested",
+      payload: {},
     })
-    await expect(overlay).not.toBeVisible()
 
-    postedCommands = await dashboardPage.mobiFlightPage.getTrackedCommands()
-    lastCommand = postedCommands!.pop()
+    const confirmDialog = page.getByRole("dialog", {
+      name: "Discard changes?",
+    })
 
-    // we are not loading a new project since the save was cancelled
-    expect(lastCommand).toBeUndefined()
+    const discardButton = confirmDialog.getByRole("button", {
+      name: "Discard changes",
+    })
+
+    await expect(confirmDialog).toBeVisible()
+
+    await discardButton.click()
+
+    await expect(confirmDialog).not.toBeVisible()
+
+    const postedCommands = await mobiFlightPage.getTrackedCommands()
+
+    expect(postedCommands).toHaveLength(1)
+
+    const lastCommand = postedCommands!.pop()
+    expect(lastCommand).toEqual({
+      key: "CommandShutdown",
+      payload: {
+        action: "discardChanges",
+      },
+    })
+  })
+
+  test("Confirm shutdown is cancelled when user keeps editing", async ({
+    dashboardPage,
+    page,
+  }) => {
+    await dashboardPage.gotoPage()
+
+    const mobiFlightPage = dashboardPage.mobiFlightPage
+
+    await mobiFlightPage.trackCommand("CommandShutdown")
+    await mobiFlightPage.clearTrackedCommands()
+
+    await mobiFlightPage.publishMessage({
+      key: "ShutdownConfirmationRequested",
+      payload: {},
+    })
+
+    const confirmDialog = page.getByRole("dialog", {
+      name: "Discard changes?",
+    })
+
+    const keepEditingButton = confirmDialog.getByRole("button", {
+      name: "Keep editing",
+    })
+
+    await expect(confirmDialog).toBeVisible()
+
+    await keepEditingButton.click()
+
+    await expect(confirmDialog).not.toBeVisible()
+
+    const postedCommands = await mobiFlightPage.getTrackedCommands()
+
+    expect(postedCommands).toHaveLength(0)
   })
 })
 
@@ -986,6 +1378,47 @@ test.describe("Community Feed tests", () => {
     await expect(img4).toHaveAttribute("src", absoluteFeedImageUrl4)
   })
 
+  test.describe("Community Feed remote fallback tests", () => {
+    // For testing fallback behavior, we need to set the locale to Finnish, which is a non-core language
+    // By testing we can confirm that the community feed would fallback to online English feed first if the localized feed is unavailable
+    test.use({ locale: "fi-FI" })
+
+    test("Uses English online feed if localized online feed is unavailable", async ({
+      dashboardPage,
+      page,
+    }) => {
+      const remoteFeedDefaultBaseUrl = "https://mobiflight.com/feed"
+      const remoteFeedBaseUrl = (
+        process.env.VITE_FEED_REMOTE_BASE_URL ?? remoteFeedDefaultBaseUrl
+      ).trim()
+      // Mock the English online feed with a single post
+      const englishFallbackPosts = [
+        {
+          title: "English Online Fallback Post",
+          date: "2026-09-03",
+          content: ["This was loaded from the English online feed."],
+          tags: ["community"],
+        },
+      ]
+
+      await dashboardPage.disableDynamicFeed(remoteFeedBaseUrl, "fi")
+      await dashboardPage.mockDynamicFeed(
+        remoteFeedBaseUrl,
+        englishFallbackPosts,
+        "en",
+      )
+
+      await dashboardPage.gotoPage()
+      // Check that the English online fallback post is visible in the feed
+      await expect(page.getByText("English Online Fallback Post")).toBeVisible()
+
+      const feedItems = page.getByTestId("community-feed-item")
+      await expect(feedItems.first()).toContainText(
+        "English Online Fallback Post",
+      )
+    })
+  })
+
   test("Confirm button links are working correctly", async ({
     dashboardPage,
     page,
@@ -1020,6 +1453,64 @@ test.describe("Community Feed tests", () => {
     const lastCommand = postedCommands!.pop()
     expect(lastCommand.key).toEqual("CommandOpenLinkInBrowser")
     expect(lastCommand.payload.url).toEqual("https://mobiflight.com/newsletter")
+  })
+
+  test("Confirm thumbnails trigger the post action", async ({
+    dashboardPage,
+    page,
+  }) => {
+    // For testing, we are able to point the feed to a custom url
+    // This url is optionally defined in the environment variable VITE_FEED_REMOTE_BASE_URL
+    // If not set, the frontend will default to "https://mobiflight.com/feed" as the base url for the feed
+    // We have to make sure to use the same base url in the test when we mock the feed response,
+    // otherwise the frontend will not use our mocked response and the test will fail
+    const remoteFeedDefaultBaseUrl = "https://mobiflight.com/feed"
+    const remoteFeedBaseUrl = (
+      process.env.VITE_FEED_REMOTE_BASE_URL ?? remoteFeedDefaultBaseUrl
+    ).trim()
+
+    const communityPosts = [
+      {
+        title: "Post with action",
+        date: "2026-04-28",
+        content: ["Hello"],
+        tags: ["community"],
+        media: { type: "image", src: "/feed/test-image.jpg", alt: "x" },
+        action: { title: "Read more", url: "https://mobiflight.com/action" },
+      },
+      {
+        title: "Post without action",
+        date: "2026-04-28",
+        content: ["Hello"],
+        tags: ["community"],
+        media: { type: "image", src: "/feed/test-image.jpg", alt: "x" },
+      },
+    ]
+    await dashboardPage.mockDynamicFeed(remoteFeedBaseUrl, communityPosts)
+    await dashboardPage.gotoPage()
+
+    const feedItems = page.getByTestId("community-feed-item")
+    // 2 from dynamic feed + 3 fallback items
+    await expect(feedItems).toHaveCount(5)
+
+    await dashboardPage.mobiFlightPage.trackCommand("CommandOpenLinkInBrowser")
+
+    // Clicking the thumbnail of a post with an action opens the action url
+    await feedItems.nth(0).getByRole("img").click()
+
+    let postedCommands = await dashboardPage.mobiFlightPage.getTrackedCommands()
+    expect(postedCommands).toHaveLength(1)
+    expect(postedCommands![0].key).toEqual("CommandOpenLinkInBrowser")
+    expect(postedCommands![0].payload.url).toEqual(
+      "https://mobiflight.com/action",
+    )
+
+    // Clicking the thumbnail of a post without an action does nothing
+    await dashboardPage.mobiFlightPage.clearTrackedCommands()
+    await feedItems.nth(1).getByRole("img").click()
+
+    postedCommands = await dashboardPage.mobiFlightPage.getTrackedCommands()
+    expect(postedCommands).toHaveLength(0)
   })
 
   test("Confirm responsiveness small window size", async ({

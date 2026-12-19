@@ -1,17 +1,20 @@
 ﻿using CommandMessenger;
-using CommandMessenger.Transport.Serial;
-using MobiFlight.Config;
+using MobiFlight.Base;
+using MobiFlight.Firmware;
+using MobiFlight.Transport;
 using MobiFlight.UI.Panels.Settings.Device;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO.Ports;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace MobiFlight
 {
-    public class MobiFlightModule : IModule, IOutputModule
+    public class MobiFlightModule : IOutputModule
     {
         // This is the list of recognized commands. These can be commands that can either be sent or received. 
         // In order to receive, attach a callback function to these events
@@ -54,6 +57,8 @@ namespace MobiFlight
         };
 
         public const string TYPE_COMPATIBLE = "Compatible";
+        public const string TYPE_BUSYPORT = "Busy";
+        public const string TYPE_IGNORED = "Ignored";
         public const string TYPE_UNKNOWN = "Unknown";
         public static string SerialPrefix = "SN-";
 
@@ -65,7 +70,7 @@ namespace MobiFlight
 
         delegate void AddLogCallback(string text);
         SerialPort _serialPort;
-        protected Config.Config _config = null;
+        protected Firmware.Config _config = null;
 
         /// <summary>
         /// max length of device name
@@ -141,7 +146,7 @@ namespace MobiFlight
             get { return CoreVersion?.StartsWith("0.0.") ?? false; }
         }
 
-        public Config.Config Config
+        public Firmware.Config Config
         {
             get
             {
@@ -173,12 +178,12 @@ namespace MobiFlight
                     {
                         // This is where the whole config in string form read from the Arduino is loaded
                         // to the internal objects (Config.Config.Items)
-                        _config = new Config.Config(InfoCommand.ReadStringArg());
+                        _config = new Firmware.Config(InfoCommand.ReadStringArg());
                     }
                     else
                     {
                         Log.Instance.log("!InfoCommand.Ok. Init with empty config.", LogSeverity.Debug);
-                        _config = new Config.Config();
+                        _config = new Firmware.Config();
                     }
 
                 }
@@ -191,8 +196,14 @@ namespace MobiFlight
             }
         }
 
-        public const int CommandTimeout = 2500;
+        // Not const so that tests can shorten the wait instead of running into the real timeout.
+        public int CommandTimeout = 2500;
+        // A running board answers GetInfo in under 10 ms; the margin covers USB latency and a busy PC.
+        public int GetInfoTimeout = 500;
+        // Issue 3321: the second attempt runs with DTR on for boards with DtrEnableFallback. Raise if logs show late replies.
+        public int GetInfoMaxAttempts = 2;
         public const int MessageSizeReductionValue = 10;
+        internal int StopDelayInMs = 20;
 
         public bool RunLoop { get; set; }
         private SerialTransport _transportLayer;
@@ -228,7 +239,20 @@ namespace MobiFlight
         /// </summary>
         Dictionary<string, string> lastValue = new Dictionary<string, string>();
 
+        // true while the board may show values that Stop() has to clear;
+        // starts true because a fresh board may still show stale data
+        private bool _outputsDirty = true;
+
+        // last power save mode sent to the board, false means unknown or off
+        private bool _powerSaveActive = false;
+
         public Board Board { get; set; }
+
+        // Issue 3321: set once the board only answered with DTR on, so later connects keep DTR on
+        // even after Board was replaced by the definition matching the firmware type.
+        private bool _dtrFallbackActive = false;
+
+        internal bool DtrEnabled => Board.Connection.DtrEnable || _dtrFallbackActive;
 
         public MobiFlightModule(String port, Board board)
         {
@@ -253,56 +277,83 @@ namespace MobiFlight
         {
             var clone = new MobiFlightModule(this.ToMobiFlightModuleInfo());
             clone.CoreVersion = this.CoreVersion;
+            clone._dtrFallbackActive = this._dtrFallbackActive;
             return clone;
         }
 
-        public void Connect()
+        public ConnectResult Connect()
         {
             if (this.Connected)
             {
                 Log.Instance.log($"Already connected to {Name} at {_comPort} of type {Board}.", LogSeverity.Debug);
-                return;
+                return ConnectResult.Connected;
             }
 
             try
             {
                 // Create Serial Port object
                 int baudRate = 115200;
-                //baudRate = 57600;
                 _transportLayer = new SerialTransport()
-                //_transportLayer = new SerialPortManager
                 {
-                    //CurrentSerialSettings = { PortName = _comPort, BaudRate = 115200, DtrEnable = dtrEnable } // object initializer
-                    CurrentSerialSettings = { PortName = _comPort, BaudRate = baudRate, DtrEnable = Board.Connection.DtrEnable } // object initializer
+                    CurrentSerialSettings = { PortName = _comPort, BaudRate = baudRate, DtrEnable = DtrEnabled, ConnectionDelay = Board.Connection.ConnectionDelay } // object initializer
                 };
 
-                Log.Instance.log($"Connecting to {_comPort} - Baud rate: {baudRate}, DtrEnable: {Board.Connection.DtrEnable}", LogSeverity.Debug);
+                _transportLayer.ConnectionFailed += (sender, args) =>
+                {
+                    var transport = sender as SerialTransport;
+                    var message = args.Item1;
+                    var exception = args.Item2;
+
+                    Log.Instance.log($"{_comPort}: Connection failed. Status: {transport.Status} -> {message}", LogSeverity.Error);
+                    Log.Instance.log($"{_comPort}: Exception message: {exception?.Message}", LogSeverity.Debug);
+                };
+
+                Log.Instance.log($"Connecting to {_comPort} - Baud rate: {baudRate}, DtrEnable: {DtrEnabled}", LogSeverity.Debug);
 
                 _cmdMessenger = new CmdMessenger(_transportLayer, BoardType.Bit16, ',', ';', '\\', Board.Connection.MessageSize);
 
                 // Attach the callbacks to the Command Messenger
                 AttachCommandCallBacks();
 
-                // Start listening    
-                var status = _cmdMessenger.Connect();
-                Log.Instance.log($"MobiflightModule.connect: Connected to {Name} at {_comPort} of type {Board.Info.MobiFlightType} (DTR=>{_transportLayer.CurrentSerialSettings.DtrEnable}).", LogSeverity.Info);
-                //this.Connected = status;
-                this.connected = true;
+                // Start listening
+                var success = _cmdMessenger.Connect();
 
-                // this sleep helps during initialization
-                // without this line modules did not connect properly
-                if (Board.Connection.ConnectionDelay > 0)
+                if (!success)
                 {
-                    System.Threading.Thread.Sleep(Board.Connection.ConnectionDelay);
+                    // Error message is already logged in SerialTransport.Connect() and ConnectionFailed event handler.
+                    connected = false;
+                    return _transportLayer.Status == Status.PortBusy ? ConnectResult.PortBusy : ConnectResult.NotResponding;
                 }
+
+                Log.Instance.log($"Connected to {Name} at {_comPort} of type {Board.Info.MobiFlightType} (DTR=>{_transportLayer.CurrentSerialSettings.DtrEnable}).", LogSeverity.Info);
+                connected = true;
+
+                _outputsDirty = true;
+                _powerSaveActive = false;
+
+                FlushMessageBuffer();
+                return ConnectResult.Connected;
             }
             catch (Exception ex)
             {
+                connected = false;
                 Log.Instance.log($"Error connecting to device: {ex.Message}", LogSeverity.Error);
+                return ConnectResult.NotResponding;
             }
-            // if (!this.Connected) return;
-            // ResetBoard();
-            // LoadConfig();
+        }
+
+        public void FlushMessageBuffer()
+        {
+            _transportLayer.Write(Encoding.ASCII.GetBytes(";;"));
+            Thread.Sleep(50);
+            _cmdMessenger.ClearReceiveBuffers();
+        }
+
+        // Reopens the port so DTR is set when it opens, the only way seen to work on the affected CH340 boards.
+        internal virtual bool Reconnect()
+        {
+            Disconnect();
+            return Connect() == ConnectResult.Connected;
         }
 
         public void ResetBoard()
@@ -328,7 +379,10 @@ namespace MobiFlight
             shiftRegisters.Clear();
             customDevices.Clear();
 
-            foreach (Config.BaseDevice device in Config.Items)
+            // When board not connected, Config will be null
+            if (Config?.Items == null) return;
+
+            foreach (Firmware.BaseDevice device in Config.Items)
             {
                 if (device == null) continue; // Can happen during development if trying with an older firmware, which prevents you from starting.
 
@@ -339,18 +393,18 @@ namespace MobiFlight
                         case DeviceType.LedModule:
                             int ledSubmodules = 1;
 
-                            if (!int.TryParse((device as Config.LedModule).NumModules, out ledSubmodules))
+                            if (!int.TryParse((device as Firmware.LedModule).NumModules, out ledSubmodules))
                             {
                                 Log.Instance.log(
-                                    $"Can't parse {Board.Info.FriendlyName} ({Port}) > [{(device as Config.LedModule).Name}]." +
-                                    $"NumModules: {(device as Config.LedModule).NumModules}, " +
+                                    $"Can't parse {Board.Info.FriendlyName} ({Port}) > [{(device as Firmware.LedModule).Name}]." +
+                                    $"NumModules: {(device as Firmware.LedModule).NumModules}, " +
                                     $"using default {ledSubmodules}",
                                     LogSeverity.Error);
                                 break;
                             }
 
                             device.Name = GenerateUniqueDeviceName(ledModules.Keys.ToArray(), device.Name);
-                            var dev = device as Config.LedModule;
+                            var dev = device as Firmware.LedModule;
 
                             ledModules.Add(device.Name, new MobiFlightLedModule()
                             {
@@ -359,20 +413,20 @@ namespace MobiFlight
                                 ModuleNumber = ledModules.Count,
                                 ModelType = dev.ModelType,
                                 SubModules = ledSubmodules,
-                                Brightness = (device as Config.LedModule).Brightness
+                                Brightness = (device as Firmware.LedModule).Brightness
                             });
                             break;
 
                         case DeviceType.Stepper:
                             device.Name = GenerateUniqueDeviceName(stepperModules.Keys.ToArray(), device.Name);
-                            var profile = MFStepperPanel.Profiles.Find(p => p.Value.id == (device as Config.Stepper).Profile).Value;
+                            var profile = MFStepperPanel.Profiles.Find(p => p.Value.id == (device as Firmware.Stepper).Profile).Value;
 
                             stepperModules.Add(device.Name, new MobiFlightStepper()
                             {
                                 CmdMessenger = _cmdMessenger,
                                 Name = device.Name,
                                 StepperNumber = stepperModules.Count,
-                                HasAutoZero = (device as Config.Stepper).BtnPin != "0",
+                                HasAutoZero = (device as Firmware.Stepper).BtnPin != "0",
                                 Profile = profile
                             });
                             break;
@@ -383,11 +437,11 @@ namespace MobiFlight
                         case DeviceType.Output:
                             device.Name = GenerateUniqueDeviceName(outputs.Keys.ToArray(), device.Name);
 
-                            if (!Int16.TryParse((device as Config.Output).Pin, out short pin))
+                            if (!Int16.TryParse((device as Firmware.Output).Pin, out short pin))
                             {
                                 Log.Instance.log(
-                                    $"Can't parse {Board.Info.FriendlyName} ({Port}) > [{(device as Config.Output).Name}]." +
-                                    $"Pin: {(device as Config.Output).Pin}, skipping device.",
+                                    $"Can't parse {Board.Info.FriendlyName} ({Port}) > [{(device as Firmware.Output).Name}]." +
+                                    $"Pin: {(device as Firmware.Output).Pin}, skipping device.",
                                     LogSeverity.Error);
                                 break;
                             }
@@ -417,7 +471,7 @@ namespace MobiFlight
                             break;
                         case DeviceType.LcdDisplay:
                             device.Name = GenerateUniqueDeviceName(lcdDisplays.Keys.ToArray(), device.Name);
-                            lcdDisplays.Add(device.Name, new MobiFlightLcdDisplay() { CmdMessenger = _cmdMessenger, Name = device.Name, Address = lcdDisplays.Count, Cols = (device as Config.LcdDisplay).Cols, Lines = (device as Config.LcdDisplay).Lines });
+                            lcdDisplays.Add(device.Name, new MobiFlightLcdDisplay() { CmdMessenger = _cmdMessenger, Name = device.Name, Address = lcdDisplays.Count, Cols = (device as Firmware.LcdDisplay).Cols, Lines = (device as Firmware.LcdDisplay).Lines });
                             break;
                         case DeviceType.Button:
                             device.Name = GenerateUniqueDeviceName(buttons.Keys.ToArray(), device.Name);
@@ -434,16 +488,21 @@ namespace MobiFlight
                         case DeviceType.ShiftRegister:
                             device.Name = GenerateUniqueDeviceName(shiftRegisters.Keys.ToArray(), device.Name);
                             int submodules = 1;
-                            if (!int.TryParse((device as Config.ShiftRegister).NumModules, out submodules))
+                            if (!int.TryParse((device as Firmware.ShiftRegister).NumModules, out submodules))
                             {
                                 Log.Instance.log(
-                                    $"Can't parse {Board.Info.FriendlyName} ({Port}) > [{(device as Config.ShiftRegister).Name}]." +
-                                    $"NumModules: {(device as Config.ShiftRegister).NumModules}, " +
+                                    $"Can't parse {Board.Info.FriendlyName} ({Port}) > [{(device as Firmware.ShiftRegister).Name}]." +
+                                    $"NumModules: {(device as Firmware.ShiftRegister).NumModules}, " +
                                     $"using default {submodules}",
                                     LogSeverity.Error);
                                 break;
                             }
-                            shiftRegisters.Add(device.Name, new MobiFlightShiftRegister() { CmdMessenger = _cmdMessenger, Name = device.Name, NumberOfShifters = submodules, ModuleNumber = shiftRegisters.Count });
+                            var shiftRegister = HasFirmwareFeature(FirmwareFeature.OutputShiftRegisterSetPinsBinary) ? new BinaryMobiFlightShiftRegister() : new MobiFlightShiftRegister();
+                            shiftRegister.CmdMessenger = _cmdMessenger;
+                            shiftRegister.Name = device.Name;
+                            shiftRegister.NumberOfShifters = submodules;
+                            shiftRegister.ModuleNumber = shiftRegisters.Count;
+                            shiftRegisters.Add(device.Name, shiftRegister);
                             break;
 
                         case DeviceType.InputShiftRegister:
@@ -465,7 +524,7 @@ namespace MobiFlight
                                 CmdMessenger = _cmdMessenger,
                                 DeviceNumber = customDevices.Count,
                                 Name = device.Name,
-                                CustomDevice = CustomDevices.CustomDeviceDefinitions.GetDeviceByType((device as Config.CustomDevice).CustomType)
+                                CustomDevice = CustomDevices.CustomDeviceDefinitions.GetDeviceByType((device as Firmware.CustomDevice).CustomType)
                             });
                             break;
                     }
@@ -552,7 +611,7 @@ namespace MobiFlight
                 {
                     result = connectedPorts2.Except(connectedPorts).Last();
                 }
-            };
+            }
 
             return result;
         }
@@ -587,13 +646,10 @@ namespace MobiFlight
         }
 
         // Callback function that prints the Arduino status to the console
+        // Only reached by Info messages nobody was waiting for, e.g. a reply that arrived after its request timed out.
         void OnInfo(ReceivedCommand arguments)
         {
-            String port = arguments.ReadStringArg();
-            String type = arguments.ReadStringArg();
-            String name = arguments.ReadStringArg();
-            //addLog("Arduino status: ");
-            //addLog(arguments.ReadStringArg() + "\n");
+            Log.Instance.log($"{_comPort}: Received an Info message after its request timed out: {arguments.RawString?.Trim()}", LogSeverity.Warn);
         }
 
         // Callback function that prints the Arduino status to the console
@@ -611,11 +667,9 @@ namespace MobiFlight
             if (OnInputDeviceAction != null)
                 OnInputDeviceAction(this, new InputEventArgs()
                 {
-                    Serial = this.Serial,
-                    Name = Name,
-                    DeviceId = enc,
-                    DeviceLabel = enc,
-                    Type = DeviceType.Encoder,
+                    Controller = new Controller() { Serial = this.Serial, Name = this.Name },
+                    Device = new DeviceReference() { Type = DeviceType.Encoder, Name = enc, Label = enc },
+                    InputType = DeviceType.Encoder,
                     Value = value
                 });
             //addLog("Enc: " + enc + ":" + pos);
@@ -642,12 +696,9 @@ namespace MobiFlight
             if (OnInputDeviceAction != null)
                 OnInputDeviceAction(this, new InputEventArgs()
                 {
-                    Serial = this.Serial,
-                    Name = Name,
-                    DeviceId = deviceId,
-                    DeviceLabel = deviceId,
-                    Type = DeviceType.Button,
-                    ExtPin = channel,
+                    Controller = new Controller() { Serial = this.Serial, Name = Name },
+                    Device = new DeviceReference() { Type = DeviceType.Button, Name = $"{deviceId}:{strChannel}", Label = $"{deviceId}:{strChannel}" },
+                    InputType = DeviceType.Button,
                     Value = state
                 });
         }
@@ -655,12 +706,12 @@ namespace MobiFlight
         void OnInputMultiplexerChange(ReceivedCommand arguments)
         {
             String deviceId = arguments.ReadStringArg();
-            String strChannel = arguments.ReadStringArg();
+            String subId = arguments.ReadStringArg();
             String strState = arguments.ReadStringArg();
 
-            if (!int.TryParse(strChannel, out int channel))
+            if (!int.TryParse(subId, out int _))
             {
-                Log.Instance.log($"Unable to convert {strChannel} to an integer.", LogSeverity.Error);
+                Log.Instance.log($"Unable to convert {subId} to an integer.", LogSeverity.Error);
                 return;
             }
 
@@ -673,12 +724,9 @@ namespace MobiFlight
             if (OnInputDeviceAction != null)
                 OnInputDeviceAction(this, new InputEventArgs()
                 {
-                    Serial = this.Serial,
-                    Name = Name,
-                    DeviceId = deviceId,
-                    DeviceLabel = deviceId,
-                    Type = DeviceType.Button,
-                    ExtPin = channel,
+                    Controller = new Controller() { Serial = this.Serial, Name = Name },
+                    Device = new DeviceReference() { Type = DeviceType.Button, Name = $"{deviceId}:{subId}", Label = $"{deviceId}:{subId}" },
+                    InputType = DeviceType.Button,
                     Value = state
                 });
         }
@@ -697,11 +745,9 @@ namespace MobiFlight
 
             OnInputDeviceAction?.Invoke(this, new InputEventArgs()
             {
-                Serial = this.Serial,
-                Name = Name,
-                DeviceId = button,
-                DeviceLabel = button,
-                Type = DeviceType.Button,
+                Controller = new Controller() { Serial = this.Serial, Name = Name },
+                Device = new DeviceReference() { Type = DeviceType.Button, Name = button, Label = button },
+                InputType = DeviceType.Button,
                 Value = state
             });
         }
@@ -717,14 +763,12 @@ namespace MobiFlight
                 Log.Instance.log($"Unable to convert {strValue} to an integer.", LogSeverity.Error);
                 return;
             }
-            
+
             OnInputDeviceAction?.Invoke(this, new InputEventArgs()
             {
-                Serial = this.Serial,
-                Name = Name,
-                DeviceId = name,
-                DeviceLabel = name,
-                Type = DeviceType.AnalogInput,
+                Controller = new Controller() { Serial = this.Serial, Name = Name },
+                Device = new DeviceReference() { Type = DeviceType.AnalogInput, Name = name, Label = name },
+                InputType = DeviceType.AnalogInput,
                 Value = value
             });
         }
@@ -757,8 +801,15 @@ namespace MobiFlight
 
             lastValue[key] = value.ToString();
 
-            if (!outputs.ContainsKey(pin)) return false;
+            // Issue 3703: device names must match exactly, quotes make whitespace visible.
+            // Logged only when the value changes, because unchanged values returned above.
+            if (!outputs.ContainsKey(pin))
+            {
+                Log.Instance.log($"{Name} ({_comPort}): Output '{pin}' not found, skipping value {value}.", LogSeverity.Warn);
+                return false;
+            }
 
+            _outputsDirty = true;
             outputs[pin].Set(value);
 
             return true;
@@ -766,12 +817,14 @@ namespace MobiFlight
 
         public bool SetDisplay(string name, int module, byte points, byte mask, string value, bool reverse)
         {
+            _outputsDirty = true;
             ledModules[name].Display(module, value, points, mask, reverse);
             return true;
         }
 
         public bool SetDisplayBrightness(string name, int module, string value)
         {
+            _outputsDirty = true;
             ledModules[name].SetBrightness(module, value);
             return true;
         }
@@ -791,6 +844,7 @@ namespace MobiFlight
                 iLastValue = value;
             }
 
+            _outputsDirty = true;
             servoModules[servoAddress].Min = min;
             servoModules[servoAddress].Max = max;
             servoModules[servoAddress].MaxRotationPercent = maxRotationPercent;
@@ -814,6 +868,7 @@ namespace MobiFlight
                 iLastValue = value;
             }
 
+            _outputsDirty = true;
             if (inputRevolutionSteps > -1)
             {
                 stepperModules[stepper].InputRevolutionSteps = inputRevolutionSteps;
@@ -827,6 +882,7 @@ namespace MobiFlight
         public bool ResetStepper(string stepper)
         {
             String key = "STEPPER_" + stepper;
+            _outputsDirty = true;
             stepperModules[stepper].Reset();
             lastValue[key] = stepperModules[stepper].Position().ToString();
             return true;
@@ -842,6 +898,7 @@ namespace MobiFlight
 
             lastValue[key] = cachedValue;
 
+            _outputsDirty = true;
             lcdDisplays[address].Display(value);
             return true;
         }
@@ -872,7 +929,9 @@ namespace MobiFlight
 
             lastValue[key] = cachedValue;
 
+            _outputsDirty = true;
             shiftRegisters[moduleID].Display(outputPin, value);
+
             return true;
         }
 
@@ -886,6 +945,7 @@ namespace MobiFlight
 
             lastValue[key] = cachedValue;
 
+            _outputsDirty = true;
             customDevices[deviceName].Display(messageType, value);
             return true;
         }
@@ -908,19 +968,43 @@ namespace MobiFlight
                 Name = Name,
                 Type = Type,
                 Port = _comPort,
+                HardwareId = HardwareId
             };
 
-            var command = new SendCommand((int)MobiFlightModule.Command.GetInfo, (int)MobiFlightModule.Command.Info, CommandTimeout);
-            var InfoCommand = _cmdMessenger.SendCommand(command);
+            var command = new SendCommand((int)MobiFlightModule.Command.GetInfo, (int)MobiFlightModule.Command.Info, GetInfoTimeout);
+
+            ReceivedCommand InfoCommand = null;
+            for (var attempt = 1; attempt <= GetInfoMaxAttempts; attempt++)
+            {
+                var stopwatch = Stopwatch.StartNew();
+                InfoCommand = _cmdMessenger.SendCommand(command);
+
+                if (InfoCommand.Ok)
+                {
+                    Log.Instance.log($"GetInfo on {_comPort} answered after {stopwatch.ElapsedMilliseconds} ms, attempt {attempt} of {GetInfoMaxAttempts}.", LogSeverity.Debug);
+                    break;
+                }
+
+                Log.Instance.log($"GetInfo on {_comPort} timed out after {GetInfoTimeout} ms, attempt {attempt} of {GetInfoMaxAttempts}.", LogSeverity.Warn);
+
+                // Issue 3321: CH340 boards share one VID/PID, so they are opened without DTR, which the Rowsfire GD32 needs.
+                // Some CH340 Megas only answer with DTR on. A GD32 answers the first attempt, so it never gets here.
+                var shouldFallBackToDtr = attempt < GetInfoMaxAttempts && !DtrEnabled && Board.Connection.DtrEnableFallback;
+                if (shouldFallBackToDtr)
+                {
+                    Log.Instance.log($"GetInfo on {_comPort}: reconnecting with DTR on before trying again.", LogSeverity.Info);
+                    _dtrFallbackActive = true;
+
+                    if (!Reconnect())
+                    {
+                        Log.Instance.log($"GetInfo on {_comPort}: reconnecting with DTR on failed.", LogSeverity.Error);
+                        break;
+                    }
+                }
+            }
 
             if (InfoCommand.Ok)
             {
-                // Workaround
-                // the following two lines shall get removed
-                // but at the moment something with the timing during startup is wrong.
-                command = new SendCommand((int)MobiFlightModule.Command.GetInfo, (int)MobiFlightModule.Command.Info, CommandTimeout);
-                InfoCommand = _cmdMessenger.SendCommand(command);
-
                 devInfo.Type = InfoCommand.ReadStringArg();
                 devInfo.Name = InfoCommand.ReadStringArg();
                 devInfo.Serial = InfoCommand.ReadStringArg();
@@ -951,7 +1035,10 @@ namespace MobiFlight
             //
             // This check and assignment is done outside of the above if statement to catch cases
             // where there was no firmware installed.
-            devInfo.Board = BoardDefinitions.GetBoardByMobiFlightType(devInfo.Type) ?? Board;
+            var boardCandidate = BoardDefinitions
+                .GetBoardsByMobiFlightType(devInfo.Type)
+                .FirstOrDefault(b=>b.HardwareIds.Any(h=> BoardDefinitions.ByHardwareIdMatcher(devInfo.HardwareId, h)));
+            devInfo.Board = boardCandidate ?? Board;
             Board = devInfo.Board;
 
             // With the support of Custom Devices
@@ -999,7 +1086,7 @@ namespace MobiFlight
         {
             bool isOk = SaveName();
             var command = new SendCommand((int)MobiFlightModule.Command.ResetConfig, (int)MobiFlightModule.Command.Status, CommandTimeout);
-            Log.Instance.log("Reseting config.", LogSeverity.Debug);
+            Log.Instance.log("Resetting config.", LogSeverity.Debug);
             _cmdMessenger.SendCommand(command);
 
             foreach (string MessagePart in this.Config.ToInternal(this.Board.Connection.MessageSize - MessageSizeReductionValue))
@@ -1167,11 +1254,6 @@ namespace MobiFlight
             return result;
         }
 
-        public List<MobiFlightPin> getPwmPins()
-        {
-            return Board.Pins.FindAll(x => x.isPWM);
-        }
-
         public IEnumerable<DeviceType> GetConnectedOutputDeviceTypes()
         {
             List<DeviceType> result = new List<DeviceType>();
@@ -1196,7 +1278,7 @@ namespace MobiFlight
 
             List<DeviceType> result = new List<DeviceType>();
 
-            foreach (Config.BaseDevice dev in Config.Items)
+            foreach (Firmware.BaseDevice dev in Config.Items)
             {
                 switch (dev.Type)
                 {
@@ -1227,49 +1309,17 @@ namespace MobiFlight
             return result;
         }
 
-        public IEnumerable<Config.BaseDevice> GetConnectedOutputDevices()
+        /// <summary>Returns the devices in configuration order; display order is up to the UI.</summary>
+        public List<DeviceReference> GetControllerDevices()
         {
-            List<Config.BaseDevice> result = new List<Config.BaseDevice>();
+            var result = new List<DeviceReference>();
 
-            foreach (Config.BaseDevice dev in Config.Items)
+            foreach (Firmware.BaseDevice dev in Config.Items)
             {
-                switch (dev.Type)
-                {
-                    case DeviceType.Output:
-                    case DeviceType.LedModule:
-                    case DeviceType.Servo:
-                    case DeviceType.Stepper:
-                    case DeviceType.ShiftRegister:
-                    case DeviceType.LcdDisplay:
-                    case DeviceType.CustomDevice:
-                        result.Add(dev);
-                        break;
-                }
+                var range = DeviceReferenceFactory.Create(dev, Board);
+                result.AddRange(range);
             }
 
-            result.Sort((a, b) => { return a.Name.CompareTo(b.Name); });
-            return result;
-        }
-
-        public IEnumerable<Config.BaseDevice> GetConnectedInputDevices()
-        {
-            List<Config.BaseDevice> result = new List<Config.BaseDevice>();
-
-            foreach (Config.BaseDevice dev in Config.Items)
-            {
-                switch (dev.Type)
-                {
-                    case DeviceType.Button:
-                    case DeviceType.Encoder:
-                    case DeviceType.InputShiftRegister:
-                    case DeviceType.InputMultiplexer:
-                    case DeviceType.AnalogInput:
-                        result.Add(dev);
-                        break;
-                }
-            }
-
-            result.Sort((a, b) => { return a.Name.CompareTo(b.Name); });
             return result;
         }
 
@@ -1292,14 +1342,20 @@ namespace MobiFlight
         // false turns power save off.
         public virtual void SetPowerSaveMode(bool mode)
         {
-            Log.Instance.log($"Setting power save for {this.Name} ({this.Port}) to {mode}", LogSeverity.Debug);
-
             // Guard against null CmdMessenger (e.g., before Connect() is called)
             if (_cmdMessenger == null)
             {
                 Log.Instance.log("CmdMessenger not initialized, skipping SetPowerSaveMode command.", LogSeverity.Debug);
                 return;
             }
+
+            // Turning it off is also the keep-awake heartbeat, so only a repeated "on" is skipped
+            var isRepeatedPowerSaveOn = mode && _powerSaveActive;
+            if (isRepeatedPowerSaveOn) return;
+
+            _powerSaveActive = mode;
+
+            Log.Instance.log($"Setting power save for {this.Name} ({this.Port}) to {mode}", LogSeverity.Debug);
 
             // Send the power save wakeup command. No timeout is used so this will still work with older firmware
             // that doesn't respond to the SetPowerSavingMode command.
@@ -1341,9 +1397,18 @@ namespace MobiFlight
             // when we are not connected
             if (!this.connected) return;
 
+            // avoid flooding the board with stop commands when nothing was sent since the last stop
+            if (!_outputsDirty) return;
+            _outputsDirty = false;
+
             GetConnectedDevices().ForEach(device =>
             {
-                //System.Threading.Thread.Sleep(10); 
+                // A short wait time is needed
+                // otherwise the arduino can be overloaded with messages
+                // and will not be able to process them all
+                // which can lead to random behavior on the arduino side
+                // see #3117
+                Thread.Sleep(StopDelayInMs);
                 device.Stop();
             });
         }
@@ -1361,7 +1426,7 @@ namespace MobiFlight
 
             List<uint> usedPins = new List<uint>();
 
-            foreach (Config.BaseDevice device in Config.Items)
+            foreach (Firmware.BaseDevice device in Config.Items)
             {
                 String deviceName = device.Name;
                 switch (device.Type)
@@ -1383,7 +1448,7 @@ namespace MobiFlight
                         usedPins.Add(Convert.ToUInt32((device as Stepper).Pin4));
 
                         // We don't have to set the default 0 pin (for none auto zero)
-                        if ((device as MobiFlight.Config.Stepper).BtnPin != "0")
+                        if ((device as MobiFlight.Firmware.Stepper).BtnPin != "0")
                             usedPins.Add(Convert.ToUInt32((device as Stepper).BtnPin));
                         break;
 
@@ -1396,8 +1461,8 @@ namespace MobiFlight
                         break;
 
                     case DeviceType.Encoder:
-                        usedPins.Add(Convert.ToUInt32((device as Config.Encoder).PinLeft));
-                        usedPins.Add(Convert.ToUInt32((device as Config.Encoder).PinRight));
+                        usedPins.Add(Convert.ToUInt32((device as Firmware.Encoder).PinLeft));
+                        usedPins.Add(Convert.ToUInt32((device as Firmware.Encoder).PinRight));
                         break;
 
                     case DeviceType.InputShiftRegister:

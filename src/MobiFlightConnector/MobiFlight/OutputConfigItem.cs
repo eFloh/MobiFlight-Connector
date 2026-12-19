@@ -10,7 +10,7 @@ using System.Xml.Serialization;
 
 namespace MobiFlight
 {
-    public class OutputConfigItem : ConfigItem, IXmlSerializable, ICloneable, Config.IConfigRefConfigItem
+    public class OutputConfigItem : ConfigItem, IXmlSerializable, ICloneable, Firmware.IConfigRefConfigItem
     {
         // we initialize a cultureInfo object 
         // which is used for serialization
@@ -30,11 +30,12 @@ namespace MobiFlight
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public InputConfig.AnalogInputConfig AnalogInputConfig { get; set; }
 
-        public string DeviceType { get; set; }
-        public string DeviceName {  get { return Device?.Name;  } }
+        [JsonIgnore]
+        public bool HasInputAction => Controller == null && (ButtonInputConfig != null || AnalogInputConfig != null);
+
         public OutputConfigItem()
         {
-            Source = new SimConnectSource();
+            Source = null;
             TestValue = new ConnectorValue() { type = FSUIPCOffsetType.Float, Float64 = 1 };
             Modifiers = new ModifierList();
             Device = null;
@@ -50,8 +51,6 @@ namespace MobiFlight
             if (!base.Equals(obj)) return false;
 
             return (
-                DeviceName == item.DeviceName &&
-                DeviceType == item.DeviceType &&
                 (Source?.AreEqual(item.Source) ?? item.Source == null) &&
                 TestValue.AreEqual(item.TestValue) &&
                 Device.AreEqual(item.Device) &&
@@ -70,18 +69,22 @@ namespace MobiFlight
             if (reader.ReadToDescendant("source"))
             {
                 // try to read it as FSUIPC Offset
-                if (reader["type"] == "SimConnect") {
+                if (reader["type"] == "SimConnect")
+                {
                     Source = new SimConnectSource();
                     (Source as SimConnectSource).SimConnectValue.ReadXml(reader);
-                } else if (reader["type"] == "Variable")
+                }
+                else if (reader["type"] == "Variable")
                 {
                     Source = new VariableSource();
                     (Source as VariableSource).MobiFlightVariable.ReadXml(reader);
-                } else if (reader["type"] == "XplaneDataRef")
+                }
+                else if (reader["type"] == "XplaneDataRef")
                 {
                     Source = new XplaneSource();
                     (Source as XplaneSource).XplaneDataRef.ReadXml(reader);
-                } else if (reader["type"] == "ProSimDataRef")
+                }
+                else if (reader["type"] == "ProSimDataRef")
                 {
                     Source = new ProSimSource();
                     (Source as ProSimSource).ProSimDataRef.ReadXml(reader);
@@ -90,8 +93,8 @@ namespace MobiFlight
                 {
                     Source = new FsuipcSource();
                     (Source as FsuipcSource).FSUIPC.ReadXml(reader);
-                    
-                    if((Source as FsuipcSource).FSUIPC.OffsetType == FSUIPCOffsetType.String)
+
+                    if ((Source as FsuipcSource).FSUIPC.OffsetType == FSUIPCOffsetType.String)
                     {
                         // this is a special case for backward compatibility
                         // https://github.com/MobiFlight/MobiFlight-Connector/issues/1348
@@ -127,7 +130,7 @@ namespace MobiFlight
                         if (!Double.TryParse(reader["value"], out TestValue.Float64))
                         {
                             Log.Instance.log("Error reading config.", LogSeverity.Error);
-                        };
+                        }
                     }
                 }
                 reader.Read();
@@ -136,7 +139,8 @@ namespace MobiFlight
             if (reader.LocalName == "modifiers")
             {
                 Modifiers.ReadXml(reader);
-            } else if (reader.LocalName == "comparison")
+            }
+            else if (reader.LocalName == "comparison")
             {
                 // backward compatibility when we have comparison
                 // as a single node instead of modifiers
@@ -146,14 +150,15 @@ namespace MobiFlight
 
             if (reader.LocalName == "display")
             {
-                DeviceType = reader["type"];
+                var DeviceType = reader["type"];
 
                 // preserve backward compatibility
                 if (DeviceType == "Pin") DeviceType = MobiFlightOutput.TYPE;
                 if (DeviceType == ArcazeLedDigit.OLDTYPE) DeviceType = ArcazeLedDigit.TYPE;
 
                 Controller = SerialNumber.CreateController(reader["serial"]);
-                
+
+                // TODO: MobiFlight*.TYPE belong to the runtime classes; the OutputConfig.* classes should own their type names.
                 if (DeviceType == MobiFlightOutput.TYPE)
                 {
                     Device = new OutputConfig.Output();
@@ -191,6 +196,8 @@ namespace MobiFlight
                 }
                 else if (DeviceType == "InputAction")
                 {
+                    // Issue 3682: older versions kept the serial of the previous output device
+                    Controller = null;
                     reader.Read();
 
                     if (reader.Name == "button")
@@ -280,24 +287,12 @@ namespace MobiFlight
             }
 
             // read to the end of preconditions-node
-            if (reader.LocalName == "configrefs" && reader.NodeType == XmlNodeType.EndElement)
+            if ((reader.LocalName == "configrefs" || reader.LocalName == "settings" || reader.LocalName == "config") && reader.NodeType == XmlNodeType.EndElement)
                 reader.ReadEndElement();
-
         }
 
-        public virtual void WriteXml(XmlWriter writer)
+        public void WriteXml(XmlWriter writer)
         {
-            WriteXml(writer, true);
-        }
-
-        public void WriteXml(XmlWriter writer, bool writeInstanceData)
-        {
-            if (writeInstanceData)
-            {
-                writer.WriteAttributeString("msdata:InstanceType", $"MobiFlight.OutputConfigItem, MFConnector, Version={Assembly.GetExecutingAssembly().GetName().Version}, Culture=neutral, PublicKeyToken=null");
-                writer.WriteAttributeString("xmlns:msdata", "urn:schemas-microsoft-com:xml-msdata");
-            }
-
             writer.WriteStartElement("source");
                 if (Source is FsuipcSource)
                     (this.Source as FsuipcSource).FSUIPC.WriteXml(writer);
@@ -307,7 +302,7 @@ namespace MobiFlight
                     (this.Source as XplaneSource).XplaneDataRef.WriteXml(writer);
                 else if (Source is SimConnectSource)
                     (this.Source as SimConnectSource).SimConnectValue.WriteXml(writer);
-                else
+                else if (Source is ProSimSource)
                     (this.Source as ProSimSource).ProSimDataRef.WriteXml(writer);
             writer.WriteEndElement();
 
@@ -317,6 +312,13 @@ namespace MobiFlight
             writer.WriteEndElement();
 
             Modifiers.WriteXml(writer);
+
+            var DeviceType = HasInputAction ? "InputAction" : Device?.Type;
+
+            // TODO: The legacy XML name "Display Module" differs from Device.Type "LedModule".
+            // The type naming needs a controller-independent cleanup; see the config dialog rewrite.
+            // Xml file saving is disabled but unit tests are still using this code path.
+            if (DeviceType == "LedModule") DeviceType = MobiFlightLedModule.TYPE;
 
             writer.WriteStartElement("display");
                 writer.WriteAttributeString("type", DeviceType);
@@ -382,7 +384,6 @@ namespace MobiFlight
         {
             this.Source = config.Source?.Clone() as Source;
             
-            this.DeviceType = config.DeviceType;
             this.Controller = config.Controller?.Clone() as Controller;
 
             this.Device = config.Device?.Clone() as IDeviceConfig;
@@ -408,21 +409,6 @@ namespace MobiFlight
             return new OutputConfigItem(this) { GUID = System.Guid.NewGuid().ToString() };
         }
 
-        protected override IDeviceConfig GetDeviceConfig()
-        {
-            switch (DeviceType)
-            {
-                case MobiFlightOutput.TYPE:
-                case ArcazeLedDigit.TYPE:
-                case MobiFlightServo.TYPE:
-                case MobiFlightStepper.TYPE:
-                case MobiFlightShiftRegister.TYPE:
-                case MobiFlightLcdDisplay.TYPE:
-                case MobiFlightCustomDevice.TYPE:
-                    return Device;
-                default:
-                    return null;
-            }
-        }
+        protected override IDeviceConfig GetDeviceConfig() => Device;
     }
 }

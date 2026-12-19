@@ -1,35 +1,21 @@
-﻿using System;
-using System.Timers;
+using System;
 using System.Collections.Generic;
 using System.Xml.Serialization;
-using MobiFlight.Base;
 
 namespace MobiFlight.InputConfig
 {
     public class ButtonInputConfig : IXmlSerializable, ICloneable
     {
-        public InputAction onPress;        
-        public InputAction onRelease;        
+        public InputAction onPress;
+        public InputAction onRelease;
         public InputAction onLongRelease;
         public InputAction onHold;
-
-        private InputEventArgs LastOnPressEvent;
-        private CacheCollection LastOnPressCacheCollection;        
-        private List<ConfigRefValue> LastOnPressConfigRefs;
-        private object LastOnPressLock = new object();
-        
         public int LongReleaseDelay = 350; //ms
         public int HoldDelay = 350;
         public int RepeatDelay = 0;
 
-        private Timer HoldTimer = new Timer();
-        private Timer RepeatTimer = new Timer();
-
         public ButtonInputConfig()
         {
-            RepeatTimer.AutoReset = true;
-            HoldTimer.Elapsed += HoldTimer_Elapsed;            
-            RepeatTimer.Elapsed += RepeatTimer_Elapsed;
         }
 
         /// <summary>
@@ -62,7 +48,7 @@ namespace MobiFlight.InputConfig
             reader.Read(); // this should be the opening tag "onPress"
             if (reader.LocalName == "") reader.Read();
             if (reader.LocalName == "onPress")
-            {                
+            {
                 onPress = InputActionFactory.CreateByType(reader["type"]);
                 onPress?.ReadXml(reader);
                 reader.Read(); // Closing onPress
@@ -70,7 +56,7 @@ namespace MobiFlight.InputConfig
 
             if (reader.LocalName == "") reader.Read();
             if (reader.LocalName == "onRelease")
-            {                
+            {
                 onRelease = InputActionFactory.CreateByType(reader["type"]);
                 onRelease?.ReadXml(reader);
                 reader.Read(); // closing onRelease
@@ -92,7 +78,7 @@ namespace MobiFlight.InputConfig
             if (reader.LocalName == "onHold")
             {
                 HoldDelay = int.Parse(reader["holdDelay"]);
-                RepeatDelay = int.Parse(reader["repeatDelay"]);                
+                RepeatDelay = int.Parse(reader["repeatDelay"]);
                 onHold = InputActionFactory.CreateByType(reader["type"]);
                 onHold?.ReadXml(reader);
                 reader.Read(); // closing onLongRelease
@@ -100,42 +86,6 @@ namespace MobiFlight.InputConfig
 
             if (reader.NodeType==System.Xml.XmlNodeType.EndElement)
                 reader.Read();
-        }
-
-        public void SetInputActionByName(string name, InputAction inputAction)
-        {
-            switch (name)
-            {
-                case "onPress":
-                    onPress = inputAction;
-                    break;
-                case "onRelease":
-                    onRelease = inputAction;
-                    break;                   
-                case "onLongRelease":
-                    onLongRelease = inputAction;
-                    break;
-                case "onHold":
-                    onHold = inputAction;
-                    break;
-            }
-        }
-
-        public InputAction GetInputActionByName(string name)
-        {
-            switch (name)
-            {
-                case "onPress":
-                    return onPress;
-                case "onRelease":
-                    return onRelease;
-                case "onLongRelease":
-                    return onLongRelease;
-                case "onHold":
-                    return onHold;
-                default:
-                    return null;
-            }        
         }
 
         public List<InputAction> GetInputActionsByType(Type type)
@@ -180,146 +130,94 @@ namespace MobiFlight.InputConfig
             {
                 writer.WriteStartElement("onHold");
                 writer.WriteAttributeString("holdDelay", HoldDelay.ToString());
-                writer.WriteAttributeString("repeatDelay", RepeatDelay.ToString());               
+                writer.WriteAttributeString("repeatDelay", RepeatDelay.ToString());
                 onHold.WriteXml(writer);
                 writer.WriteEndElement();
             }
         }
 
-        private void ExecuteOnHoldAction()
+        /// <summary>
+        /// Does this config's own delay match the setting that produced this HOLD/REPEAT? Always true
+        /// otherwise (nothing to match - RELEASE's LONG_RELEASE decision is made in
+        /// ResolveDispatchedEvent, not here). This is how InputEventExecutor decides which of several
+        /// configs sharing a physical button a HOLD/REPEAT actually belongs to - no ID needed, just
+        /// compare delays. REPEAT compares both HoldDelay and RepeatDelay - RepeatDelay alone can't
+        /// tell apart two configs that share it but not HoldDelay.
+        /// </summary>
+        internal bool MatchesSyntheticDelay(InputEventArgs e)
         {
-            lock (LastOnPressLock)
+            if (!e.SyntheticDelayMs.HasValue) return true;
+
+            switch ((MobiFlightButton.InputEvent)e.Value)
             {
-                InputEventArgs args = (InputEventArgs)LastOnPressEvent.Clone();
-                args.Value = (int)MobiFlightButton.InputEvent.HOLD;
-                Log.Instance.log($"{args.Name} => {args.DeviceLabel}  => Execute HOLD", LogSeverity.Info);
-                onHold.execute(LastOnPressCacheCollection, args, LastOnPressConfigRefs);
-            }            
+                case MobiFlightButton.InputEvent.HOLD:
+                    return onHold != null && HoldDelay == e.SyntheticDelayMs.Value;
+                case MobiFlightButton.InputEvent.REPEAT:
+                    return onHold != null && RepeatDelay == e.SyntheticDelayMs.Value && HoldDelay == e.SyntheticHoldDelayMs;
+                default:
+                    return true;
+            }
         }
 
-        private void RepeatTimer_Elapsed(object sender, EventArgs e)
+        /// <summary>
+        /// What this config actually dispatches for args.Value. RELEASE becomes LONG_RELEASE only if
+        /// onLongRelease is defined and the held duration exceeded this config's own LongReleaseDelay -
+        /// a per-config decision, since the raw RELEASE carries no pre-made classification (see
+        /// SyntheticButtonEventGenerator.Observe - it always raises plain RELEASE, once).
+        /// </summary>
+        internal MobiFlightButton.InputEvent ResolveDispatchedEvent(InputEventArgs args)
         {
-            ExecuteOnHoldAction();
-        }
-
-        private void ExecuteRepeatOnHold()
-        {
-            if (RepeatDelay > 0)
+            var value = (MobiFlightButton.InputEvent)args.Value;
+            if (value == MobiFlightButton.InputEvent.RELEASE
+                && onLongRelease != null
+                && args.HeldDurationMs.HasValue
+                && args.HeldDurationMs.Value > LongReleaseDelay)
             {
-                RepeatTimer.Interval = RepeatDelay;
-                RepeatTimer.Start();
+                return MobiFlightButton.InputEvent.LONG_RELEASE;
             }
+            return value;
         }
 
-        private void HoldTimer_Elapsed(object sender, EventArgs e)
-        {
-            ExecuteOnHoldAction();
-            HoldTimer.Stop();
-            ExecuteRepeatOnHold();
-        }
-
-        private void ExecuteOnHoldWithTimer()
-        {
-            if (HoldDelay > 0)
-            {                
-                HoldTimer.Interval = HoldDelay;
-                HoldTimer.Start();
-            }
-            else
-            {
-                ExecuteOnHoldAction();
-                ExecuteRepeatOnHold();
-            }
-        }
-
-        private void CheckAndStopTimer()
-        {
-            if (HoldTimer.Enabled)
-                HoldTimer.Stop();
-            if (RepeatTimer.Enabled)
-                RepeatTimer.Stop();
-        }
-
-        private void CheckAndAdaptForLongButtonRelease(InputEventArgs current, InputEventArgs previous)
-        {
-            var inputEvent = (MobiFlightButton.InputEvent)current.Value;
-            
-
-            if (inputEvent == MobiFlightButton.InputEvent.RELEASE &&
-                onLongRelease != null &&
-                previous != null)
-            {
-                TimeSpan timeSpanToPreviousInput = current.Time - previous.Time;
-                if (timeSpanToPreviousInput > TimeSpan.FromMilliseconds(LongReleaseDelay))
-                {
-                    current.Value = (int)MobiFlightButton.InputEvent.LONG_RELEASE;
-                    Log.Instance.log($"{current.Name} => {current.DeviceLabel}  => Execute as LONG_RELEASE", LogSeverity.Info);
-                }
-            }
-        }
-
-        private void ExecuteOnPressAction(CacheCollection cacheCollection,
-                                          InputEventArgs args,
-                                          List<ConfigRefValue> configRefs)
-        {
-            lock (LastOnPressLock)
-            {
-                LastOnPressEvent = args;
-                LastOnPressCacheCollection = cacheCollection;
-                LastOnPressConfigRefs = configRefs;
-                if (onPress != null)
-                {
-                    onPress.execute(cacheCollection, args, configRefs);
-                }
-            }
-            if (onHold != null)
-            {               
-                ExecuteOnHoldWithTimer();
-            }
-        }
-
-        private void ExecuteOnReleaseAction(CacheCollection cacheCollection,
-                                            InputEventArgs args,
-                                            List<ConfigRefValue> configRefs)
-        {
-            CheckAndStopTimer();
-            if (onRelease != null)
-            {
-                onRelease.execute(cacheCollection, args, configRefs);
-            }
-        }
-
-        private void ExecuteOnLongReleaseAction(CacheCollection cacheCollection,
-                                                InputEventArgs args,
-                                                List<ConfigRefValue> configRefs)
-        {
-            CheckAndStopTimer();
-            if (onLongRelease != null)
-            {
-                onLongRelease.execute(cacheCollection, args, configRefs);
-            }
-        }
-
-        internal void execute(CacheCollection cacheCollection, 
-                              InputEventArgs args, 
+        /// <summary>Dispatches to the matching InputAction. REPEAT dispatches to onHold, same as HOLD.</summary>
+        internal void execute(CacheCollection cacheCollection,
+                              InputEventArgs args,
                               List<ConfigRefValue> configRefs)
         {
-            CheckAndAdaptForLongButtonRelease(args, LastOnPressEvent);
+            var value = (MobiFlightButton.InputEvent)args.Value;
+            var dispatchedValue = ResolveDispatchedEvent(args);
 
-            switch ((MobiFlightButton.InputEvent)args.Value)
+            InputAction action;
+            switch (dispatchedValue)
             {
                 case MobiFlightButton.InputEvent.PRESS:
-                    ExecuteOnPressAction(cacheCollection, args, configRefs);
+                    action = onPress;
                     break;
                 case MobiFlightButton.InputEvent.RELEASE:
-                    ExecuteOnReleaseAction(cacheCollection, args, configRefs);
+                    action = onRelease;
                     break;
                 case MobiFlightButton.InputEvent.LONG_RELEASE:
-                    ExecuteOnLongReleaseAction(cacheCollection, args, configRefs);
+                    action = onLongRelease;
+                    break;
+                case MobiFlightButton.InputEvent.HOLD:
+                case MobiFlightButton.InputEvent.REPEAT:
+                    action = onHold;
                     break;
                 default:
+                    action = null;
                     break;
             }
+
+            if (action == null) return;
+
+            if (dispatchedValue == value)
+            {
+                action.execute(cacheCollection, args, configRefs);
+                return;
+            }
+
+            var normalizedArgs = args.CloneWithLabel();
+            normalizedArgs.Value = (int)dispatchedValue;
+            action.execute(cacheCollection, normalizedArgs, configRefs);
         }
 
         public Dictionary<String, int> GetStatistics()

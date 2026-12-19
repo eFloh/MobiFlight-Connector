@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { publishOnMessageExchange } from "@/lib/hooks/appMessage"
+import messageExchange from "@/lib/messageExchange"
 import {
   Controller,
   ControllerBinding,
@@ -35,10 +35,11 @@ const ControllerBindingsDialog = ({
   onOpenChange,
 }: ControllerBindingsProps) => {
   const { t } = useTranslation()
-  const [lastPropBindings, setLastPropBindings] = useState<ControllerBinding[]>(bindings)
+  const [lastPropBindings, setLastPropBindings] =
+    useState<ControllerBinding[]>(bindings)
   const [finalBindings, setFinalBindings] =
     useState<ControllerBinding[]>(bindings)
-  const { publish } = publishOnMessageExchange()
+  const { publish } = messageExchange
 
   // This test ensures that our binding items
   // will be update if the prop passed into the component updates
@@ -98,7 +99,13 @@ const ControllerBindingsDialog = ({
 
       return {
         ...b,
-        BoundController: controller,
+        BoundController: controller
+          ? {
+              ...controller,
+              // unset Devices before sending it back to backend.
+              Devices: undefined,
+            }
+          : null,
         Status: controller ? "Match" : "Missing",
       } as ControllerBinding
     })
@@ -121,12 +128,15 @@ const ControllerBindingsDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="vsm:min-h-[75%] vxl:min-h-[60%] flex min-h-[90%] flex-col overflow-y-auto select-none sm:max-w-150 lg:max-w-200 xl:max-w-250">
+      <DialogContent
+        onInteractOutside={(e) => e.preventDefault()}
+        className="vsm:min-h-[75%] vxl:min-h-[60%] flex min-h-[90%] flex-col overflow-y-auto select-none sm:max-w-150 lg:max-w-200 xl:max-w-250"
+      >
         <DialogHeader>
           <DialogTitle className="text-2xl">
             {t("Dialog.ControllerBinding.Title")}
           </DialogTitle>
-          <DialogDescription className="text-md vsm:block hidden">
+          <DialogDescription className="vsm:block hidden">
             {t("Dialog.ControllerBinding.Description")}
           </DialogDescription>
         </DialogHeader>

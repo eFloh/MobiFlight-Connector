@@ -1,9 +1,16 @@
 import { useProjectStore } from "@/stores/projectStore"
-import { IconDeviceGamepad2, IconDotsVertical, IconPencil, IconSettings } from "@tabler/icons-react"
+import {
+  IconDeviceGamepad2,
+  IconDotsVertical,
+  IconPencil,
+  IconRefresh,
+  IconSettings,
+} from "@tabler/icons-react"
+import ConfirmationDialog from "@/components/ConfirmationDialog"
 import { useTranslation } from "react-i18next"
 import { Button } from "../ui/button"
 import { useEffect, useRef, useState } from "react"
-import { publishOnMessageExchange } from "@/lib/hooks/appMessage"
+import messageExchange from "@/lib/messageExchange"
 import { CommandMainMenuPayload, CommandProjectToolbar } from "@/types/commands"
 import {
   DropdownMenu,
@@ -17,6 +24,10 @@ import { Project } from "@/types"
 import { useProjectModal } from "@/lib/hooks/useProjectModal"
 import { ProjectInfo } from "@/types/project"
 import { useModal } from "@/lib/hooks/useModal"
+import { CommandUndoConfigList } from "@/types/commands"
+import { useHistoryStore } from "@/stores/historyStore"
+import HistoryControls from "../wizard/InputConfig/HistoryControls"
+import { getConfigListHistoryTranslationKey } from "@/lib/configListHistory"
 
 export type ProjectNameLabelProps = {
   project: Project | null
@@ -25,10 +36,15 @@ export type ProjectNameLabelProps = {
 const ProjectNameLabel = () => {
   const { t } = useTranslation()
   const { project, hasChanged } = useProjectStore()
-  const { publish } = publishOnMessageExchange()
+  const {
+    canUndoConfigList,
+    configListUndoHistory,
+    configListUndoHistoryStart,
+  } = useHistoryStore()
+  const { publish } = messageExchange
   const label = project?.Name ?? "Untitled Project"
   const [optimisticLabel, setOptimisticLabel] = useState(label)
-  const { showOverlay : showModalOverlay } = useModal()
+  const { showOverlay: showModalOverlay } = useModal()
 
   // Sync optimisticLabel when label changes from backend
   useEffect(() => {
@@ -60,6 +76,50 @@ const ProjectNameLabel = () => {
     showOverlay({ mode: "edit", project: project as ProjectInfo })
   }
 
+  const historyCount = configListUndoHistory.length
+
+  const getHistoryLabel = (action: string) => {
+    return t(getConfigListHistoryTranslationKey(action), {
+      defaultValue: action,
+    })
+  }
+  const listHistory = [
+    { action: "" },
+    ...configListUndoHistory.map((action) => ({
+      action: getHistoryLabel(action),
+    })),
+  ]
+
+  const undoSteps = (steps: number) => {
+    if (steps <= 0 || !canUndoConfigList) return
+
+    publish({
+      key: "CommandUndoConfigList",
+      payload: { steps },
+    } as CommandUndoConfigList)
+  }
+
+  // A project that was never saved has no file to reload from
+  const canReload = !!project?.FilePath
+  const [isReloadConfirmOpen, setIsReloadConfirmOpen] = useState(false)
+
+  const reloadFromDisk = () => {
+    handleMenuItemClick({ action: "file.reload" })
+  }
+
+  const handleReloadClick = () => {
+    if (hasChanged) {
+      setIsReloadConfirmOpen(true)
+      return
+    }
+    reloadFromDisk()
+  }
+
+  const handleReloadDiscardChanges = () => {
+    setIsReloadConfirmOpen(false)
+    reloadFromDisk()
+  }
+
   return (
     <div
       className="flex flex-row items-center gap-1 pl-1"
@@ -79,6 +139,19 @@ const ProjectNameLabel = () => {
         saveTooltip={t("Project.Toolbar.Save.HasChanges")}
         successTooltip={t("Project.Toolbar.Save.Success")}
         noChangesTooltip={t("Project.Toolbar.Save.NoChanges")}
+      />
+
+      <HistoryControls
+        history={listHistory}
+        cursor={historyCount}
+        historyStart={configListUndoHistoryStart}
+        onUndo={() => undoSteps(1)}
+        onJump={(index) => undoSteps(historyCount - index)}
+        testIdPrefix="config-list"
+        side="bottom"
+        undoShortcut={null}
+        showUndoLabel={false}
+        showFrame={false}
       />
 
       <div className="relative">
@@ -108,9 +181,19 @@ const ProjectNameLabel = () => {
               <IconDeviceGamepad2 />
               {t("MainMenu.Extras.ControllerBindings")}
             </DropdownMenuItem>
+            <DropdownMenuItem disabled={!canReload} onClick={handleReloadClick}>
+              <IconRefresh />
+              {t("Project.Toolbar.Reload")}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <ConfirmationDialog
+        open={isReloadConfirmOpen}
+        onOpenChange={setIsReloadConfirmOpen}
+        discardChanges={handleReloadDiscardChanges}
+        keepEditing={() => setIsReloadConfirmOpen(false)}
+      />
     </div>
   )
 }

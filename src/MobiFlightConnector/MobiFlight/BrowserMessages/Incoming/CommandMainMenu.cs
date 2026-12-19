@@ -19,6 +19,8 @@ namespace MobiFlight.BrowserMessages.Incoming
         file_exit,
         [EnumMember(Value = "file.recent")]
         file_recent,
+        [EnumMember(Value = "file.reload")]
+        file_reload,
         [EnumMember(Value = "project.edit")]
         project_edit,
         [EnumMember(Value = "extras.hubhop.download")]
@@ -37,6 +39,8 @@ namespace MobiFlight.BrowserMessages.Incoming
         view_zoom_out,
         [EnumMember(Value = "view.zoom.reset")]
         view_zoom_reset,
+        [EnumMember(Value = "view.log.toggle")]
+        view_log_toggle,
         [EnumMember(Value = "help.docs")]
         help_docs,
         [EnumMember(Value = "help.checkforupdate")]

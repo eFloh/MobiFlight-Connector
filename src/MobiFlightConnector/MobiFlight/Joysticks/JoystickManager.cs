@@ -1,6 +1,8 @@
 ﻿using HidSharp;
 using MobiFlight.BrowserMessages;
+using MobiFlight.Controllers;
 using MobiFlight.Joysticks;
+using MobiFlight.Joysticks.Cdu;
 using Newtonsoft.Json;
 using SharpDX.DirectInput;
 using System;
@@ -33,7 +35,10 @@ namespace MobiFlight
         public readonly List<JoystickDefinition> Definitions = new List<JoystickDefinition>();
         public event EventHandler Connected;
         public event ButtonEventHandler OnButtonPressed;
-        private readonly Timer PollTimer = new Timer(); 
+        private readonly Timer PollTimer = new Timer();
+
+        /// <summary>Produces HOLD/REPEAT/LONG_RELEASE from joysticks' raw PRESS/RELEASE events.</summary>
+        private readonly SyntheticButtonEventGenerator VirtualButtonEvents = new SyntheticButtonEventGenerator();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Joystick> Joysticks = new System.Collections.Concurrent.ConcurrentDictionary<string, Joystick>();
         private readonly List<Joystick> ExcludedJoysticks = new List<Joystick>();
         private IntPtr Handle;
@@ -41,12 +46,28 @@ namespace MobiFlight
         // Websocket Server on port 8320, not yet started
         WebSocketServer WSServer = new WebSocketServer(System.Net.IPAddress.Loopback, 8320);
 
-        public JoystickManager()
+        // Fans the CDU websocket paths this server hosts out to every device registered
+        // on each one (e.g. a Winwing CDU and a MOZA MCDU sharing the same seat path).
+        readonly ICduWebsocketHub CduHub;
+
+        private readonly ControllerSettingsStore controllerSettings;
+
+        public JoystickManager() : this(ControllerSettingsStore.Default)
         {
+        }
+
+        public JoystickManager(ControllerSettingsStore controllerSettings)
+        {
+            ArgumentNullException.ThrowIfNull(controllerSettings);
+            this.controllerSettings = controllerSettings;
+
+            CduHub = new CduWebsocketHub(WSServer);
             PollTimer.Interval = 20;
             PollTimer.Elapsed += PollTimer_Tick;
             MobiFlight.Joysticks.ControllerDefinitionMigrator.MigrateJoysticks();
             LoadDefinitions();
+
+            VirtualButtonEvents.OnSyntheticEvent += (s, e) => OnButtonPressed?.Invoke(s, e);
         }
 
         /// <summary>
@@ -79,7 +100,7 @@ namespace MobiFlight
             var schemaFilePath = "Joysticks/mfjoystick.schema.json";
 
             var rawDefinitions = JsonBackedObject.LoadDefinitions<JoystickDefinition>(
-                jsonFiles, 
+                jsonFiles,
                 schemaFilePath,
                 onSuccess: (joystick, definitionFile) => Log.Instance.log($"Loaded joystick definition for {joystick.InstanceName}", LogSeverity.Debug),
                 onError: () => LoadingError = true
@@ -141,6 +162,7 @@ namespace MobiFlight
         public void Shutdown()
         {
             PollTimer.Stop();
+            VirtualButtonEvents.Stop();
             foreach (var js in Joysticks.Values)
             {
                 js.Shutdown();
@@ -155,6 +177,7 @@ namespace MobiFlight
 
         public void Stop()
         {
+            VirtualButtonEvents.Stop();
             foreach (var j in Joysticks.Values)
             {
                 j.Stop();
@@ -182,76 +205,106 @@ namespace MobiFlight
 
         public async void Connect()
         {
-            var di = new SharpDX.DirectInput.DirectInput();
             Joysticks?.Clear();
             ExcludedJoysticks?.Clear();
-            List<string> settingsExcludedJoysticks = JsonConvert.DeserializeObject<List<string>>(Properties.Settings.Default.ExcludedJoysticks);
 
-            // make this next call async so that it doesn't block the UI
-            var devices = await Task.Run(() => di.GetDevices(DeviceClass.GameControl, DeviceEnumerationFlags.AttachedOnly).ToList());
-
-            foreach (var d in devices)
-            {
-                Log.Instance.log($"Found attached DirectInput device: {d.InstanceName} Type: {d.Type} SubType: {d.Subtype}.", LogSeverity.Debug);
-
-                if (!SupportedDeviceTypes.Contains(d.Type))
-                {
-                    Log.Instance.log($"Skipping unsupported device: {d.InstanceName} Type: {d.Type} SubType: {d.Subtype}.", LogSeverity.Debug);
-                    continue;
-                }
-
-                var diJoystick = new SharpDX.DirectInput.Joystick(di, d.InstanceGuid);
-                var productId = diJoystick.Properties.ProductId;
-                var vendorId = diJoystick.Properties.VendorId;
-                
-                // Check if this device should be handled later as an HID controller
-                if (HidControllerFactory.CanCreate(d.InstanceName))
-                {
-                    continue;
-                }
-
-                // Get the product name (handles special cases like VKB)
-                string productName = ControllerFactory.GetProductName(d, diJoystick, vendorId);
-
-                // Get the appropriate definition for this device
-                JoystickDefinition definition = GetJoystickDefinition(d.InstanceName, productName, vendorId, productId);
-
-                // Use factory to create appropriate controller instance
-                var js = ControllerFactory.Create(d, diJoystick, vendorId, productId, definition, WSServer);
-                
-                // If factory returns null, create a standard Joystick
-                if (js == null)
-                {
-                    js = new Joystick(diJoystick, definition);
-                }
-
-                if (!HasAxisOrButtons(js))
-                {
-                    Log.Instance.log($"Skipping device with no buttons or axis: {d.InstanceName}.", LogSeverity.Debug);
-                    continue;
-                }
-
-                // Check against exclusion list
-                if (settingsExcludedJoysticks.Contains(js.Name))
-                {
-                    Log.Instance.log($"Ignore attached joystick device: {js.Name}.", LogSeverity.Info);
-                    ExcludedJoysticks.Add(js);
-                }
-                else
-                {
-                    Log.Instance.log($"Adding attached joystick device: {d.InstanceName} Buttons: {js.Capabilities.ButtonCount} Axis: {js.Capabilities.AxeCount}.", LogSeverity.Info);
-                    js.Connect(Handle);
-                    Joysticks.TryAdd(js.Serial, js);
-                    js.OnButtonPressed += Js_OnButtonPressed;
-                    js.OnDisconnected += Js_OnDisconnected;
-                }
-            }
-
-            ConnectHidController();
+            await ConnectDirectInputControllers().ConfigureAwait(false);
+            ConnectHidControllers();
 
             if (JoysticksConnected())
             {
                 Connected?.Invoke(this, null);
+            }
+        }
+
+        private async Task ConnectDirectInputControllers()
+        {
+            try
+            {
+                var di = new SharpDX.DirectInput.DirectInput();
+
+                List<string> settingsExcludedJoysticks = JsonConvert.DeserializeObject<List<string>>(Properties.Settings.Default.ExcludedJoysticks);
+
+                // make this next call async so that it doesn't block the UI
+                var devices = await Task.Run(() => di.GetDevices(DeviceClass.GameControl, DeviceEnumerationFlags.AttachedOnly).ToList())
+                    .ConfigureAwait(false);
+
+                devices.ForEach(d =>
+                {
+                    try
+                    {
+                        Log.Instance.log($"Found attached DirectInput controller: {d.InstanceName} Type: {d.Type} SubType: {d.Subtype}.", LogSeverity.Debug);
+
+                        if (!SupportedDeviceTypes.Contains(d.Type))
+                        {
+                            Log.Instance.log($"Skipping unsupported controller: {d.InstanceName} Type: {d.Type} SubType: {d.Subtype}.", LogSeverity.Debug);
+                            return;
+                        }
+
+                        // Check if this device should be handled later as an HID controller
+                        if (HidControllerFactory.CanCreate(d.InstanceName))
+                        {
+                            return;
+                        }
+
+                        var diJoystick = new SharpDX.DirectInput.Joystick(di, d.InstanceGuid);
+                        var productId = diJoystick.Properties.ProductId;
+                        var vendorId = diJoystick.Properties.VendorId;
+
+                        // Get the product name (handles special cases like VKB)
+                        string productName = ControllerFactory.GetProductName(d, diJoystick, vendorId);
+
+                        // Get the appropriate definition for this device
+                        JoystickDefinition definition = GetJoystickDefinition(d.InstanceName, productName, vendorId, productId);
+
+                        // Use factory to create appropriate controller instance
+                        var js = ControllerFactory.Create(d, diJoystick, vendorId, productId, definition, CduHub);
+
+                        // If factory returns null, create a standard Joystick
+                        if (js == null)
+                        {
+                            js = new Joystick(diJoystick, definition);
+                        }
+
+                        if (!HasAxisOrButtons(js))
+                        {
+                            Log.Instance.log($"Skipping controller with no buttons or axis: {d.InstanceName}.", LogSeverity.Debug);
+                            return;
+                        }
+
+                        // Check against exclusion list
+                        if (TryExcludeJoystick(js, settingsExcludedJoysticks))
+                        {
+                            return;
+                        }
+
+                        if (Joysticks.ContainsKey(js.Serial))
+                        {
+                            Log.Instance.log(
+                                $"Error adding DirectInput controller: {d.InstanceName} / {js.Serial}. Likely Joystick Serial conflict.",
+                                LogSeverity.Error
+                            );
+                            return;
+                        }
+
+                        Log.Instance.log($"Adding attached controller: {d.InstanceName}", LogSeverity.Info);
+                        Log.Instance.log($"Controller info: {d.InstanceName} / {js.Serial} (VID: {vendorId:X4} PID: {productId:X4}) - #Buttons: {js.Capabilities.ButtonCount} #Axis: {js.Capabilities.AxeCount}", LogSeverity.Debug);
+
+                        js.Connect(Handle);
+                        js.OnButtonPressed += Js_OnButtonPressed;
+                        js.OnDisconnected += Js_OnDisconnected;
+
+                        Joysticks[js.Serial] = js;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Instance.log($"Error connecting DirectInput controller {d.InstanceName}: {ex.Message}", LogSeverity.Error);
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"Error enumerating DirectInput controllers: {ex.Message}", LogSeverity.Error);
             }
         }
 
@@ -269,46 +322,83 @@ namespace MobiFlight
             // Try to get definition by product name first, then by product ID
             return GetDefinitionByInstanceName(productName) ?? GetDefinitionByProductId(vendorId, productId);
         }
+        /// <summary>Adds the joystick to the exclusion list if the user disabled it. Returns true when excluded.</summary>
+        /// <param name="legacyExcludedJoysticks">Name-based exclusions of older versions, migrated on first sight.</param>
+        internal bool TryExcludeJoystick(Joystick joystick, List<string> legacyExcludedJoysticks)
+        {
+            var isEnabled = controllerSettings.RegisterDetectedController(joystick.Serial, joystick.Name, Controllers.ControllerType.Joystick, legacyExcludedJoysticks);
+            if (isEnabled) return false;
 
-        private void ConnectHidController()
+            Log.Instance.log($"Ignore attached joystick controller: {joystick.Name}.", LogSeverity.Info);
+            ExcludedJoysticks.Add(joystick);
+            return true;
+        }
+
+        private void ConnectHidControllers()
         {
             try
             {
                 var allHidDevices = DeviceList.Local.GetHidDevices().ToList();
-                Log.Instance.log($"Found {allHidDevices.Count} HID devices, checking for supported devices", LogSeverity.Debug);
+                Log.Instance.log($"Found {allHidDevices.Count} HID controllers", LogSeverity.Debug);
+                List<string> settingsExcludedJoysticks = JsonConvert.DeserializeObject<List<string>>(Properties.Settings.Default.ExcludedJoysticks);
 
                 allHidDevices.ForEach(hidDevice =>
                 {
                     try
                     {
-                        var definition = GetDefinitionByProductId(hidDevice.VendorID, hidDevice.ProductID);
+                        var vendorId = hidDevice.VendorID;
+                        var productId = hidDevice.ProductID;
+
+                        // Get the appropriate definition for this device, and skip if none found
+                        var definition = GetDefinitionByProductId(vendorId, productId);
                         if (definition == null) return;
 
-                        if (Joysticks.Values.Where(j => j.Name == definition.InstanceName).Count() > 0)
+                        string serial;
+                        try
                         {
-                            // already loaded as regular DirectInput Joystick
+                            serial = hidDevice.GetSerialNumber();
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Instance.log($"No serial number found. Using static fallback serial for HID controller {hidDevice.GetFriendlyName()}: {ex.Message}", LogSeverity.Info);
+                            serial = null;
+                        }
+
+                        var joystick = HidControllerFactory.Create(serial, definition, CduHub);
+                        if (joystick == null) return;
+
+                        if (TryExcludeJoystick(joystick, settingsExcludedJoysticks))
+                        {
                             return;
                         }
 
-                        var joystick = HidControllerFactory.Create(definition);
+                        if (Joysticks.ContainsKey(joystick.Serial))
+                        {
+                            Log.Instance.log(
+                                $"Error adding HID controller: {definition.InstanceName} / {joystick.Serial}. A Joystick Serial conflict.",
+                                LogSeverity.Error
+                            );
+                            return;
+                        }
 
-                        if (joystick == null) return;
+                        Log.Instance.log($"Adding attached HID controller: {definition.InstanceName}", LogSeverity.Info);
+                        Log.Instance.log($"Controller info: {definition.InstanceName} / {joystick.Serial} (VID: {vendorId:X4} PID: {productId:X4})", LogSeverity.Debug);
 
                         joystick.Connect(new IntPtr());
                         joystick.OnButtonPressed += Js_OnButtonPressed;
                         joystick.OnDisconnected += Js_OnDisconnected;
-                        Joysticks.TryAdd(joystick.Serial, joystick);
-                        Log.Instance.log($"Connected HID device: {definition.InstanceName}", LogSeverity.Info);
+
+                        Joysticks[joystick.Serial] = joystick;
                     }
                     catch (Exception ex)
                     {
-                        Log.Instance.log($"Error connecting HID device {hidDevice.GetFriendlyName()}: {ex.Message}", LogSeverity.Error);
+                        Log.Instance.log($"Error connecting HID controller {hidDevice.GetFriendlyName()}: {ex.Message}", LogSeverity.Error);
                     }
                 });
             }
             catch (Exception ex)
             {
-                Log.Instance.log($"Error enumerating HID devices: {ex.Message}", LogSeverity.Error);
+                Log.Instance.log($"Error enumerating HID controllers: {ex.Message}", LogSeverity.Error);
             }
         }
 
@@ -328,10 +418,19 @@ namespace MobiFlight
 
         private void Js_OnButtonPressed(object sender, InputEventArgs e)
         {
-            OnButtonPressed?.Invoke(sender, e);
+            foreach (var classified in VirtualButtonEvents.Observe(e))
+            {
+                OnButtonPressed?.Invoke(sender, classified);
+            }
         }
 
-        internal Joystick GetJoystickBySerial(string serial)
+        /// <summary>See SyntheticButtonEventGenerator.ResolveTimings.</summary>
+        public void SetButtonTimingsResolver(Func<InputEventArgs, List<ButtonTimings>> resolver)
+        {
+            VirtualButtonEvents.ResolveTimings = resolver;
+        }
+
+        public virtual Joystick GetJoystickBySerial(string serial)
         {
             return Joysticks.Values.ToList().Find(js => js.Serial == serial);
         }

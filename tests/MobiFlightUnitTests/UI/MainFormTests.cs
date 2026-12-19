@@ -21,11 +21,28 @@ namespace MobiFlight.UI.Tests
         private bool originalAutoRun;
         private StringCollection originalRecentFiles;
         private string _tempDirectory;
+        private bool originalLoggingState;
 
         public class TestableMainForm : MainForm
         {
             public TestMessagePublisher Publisher { get; set; }
             public IMessagePublisher OriginalPublisher { get; private set; }
+            protected override bool LogIsEnabled => false;
+
+            public TestableMainForm()
+            {
+                // Creating the form installs a WinForms sync context on this unpumped test thread; drop it so async tests don't hang
+                System.Threading.SynchronizationContext.SetSynchronizationContext(null);
+            }
+
+            // Skip capturing a UI SynchronizationContext and starting a real WebSocket server:
+            // this constructor typically runs on a test worker thread with no message loop, so
+            // capturing "the UI context" here would bind MessageExchange.Instance's global
+            // fallback context to a thread that never pumps messages - silently breaking message
+            // delivery for every later test that shares the singleton, regardless of test class.
+            // SetTestPublisher()/RestorePublisher() below already provide test isolation for the
+            // publisher itself.
+            protected override void InitializeMessaging() { }
 
             // Expose protected/private members for testing if needed
             public new Dictionary<string, string> AutoLoadConfigs
@@ -50,7 +67,7 @@ namespace MobiFlight.UI.Tests
                 var propertyInfo = typeof(MainForm).GetProperty("ProjectListManager", BindingFlags.NonPublic | BindingFlags.Instance);
                 var projectListManager = new ProjectListManager();
 
-                await projectListManager.InitializeFromSettingsAsync(new ControllerBindingService(ExecutionManager));
+                await projectListManager.InitializeFromSettingsAsync(new ControllerBindingService(ExecutionManager)).ConfigureAwait(false);
                 propertyInfo.SetValue(this, projectListManager);
             }
 
@@ -78,6 +95,11 @@ namespace MobiFlight.UI.Tests
             {
                 MessageExchange.Instance.SetPublisher(OriginalPublisher);
             }
+
+            protected override void SetVisibleCore(bool value)
+            {
+                base.SetVisibleCore(false);
+            }
         }
 
         private TestableMainForm _mainForm;
@@ -85,6 +107,10 @@ namespace MobiFlight.UI.Tests
         [TestInitialize]
         public void SetUp()
         {
+            // Ensure no subscriptions or UI context leak from previous tests.
+            MessageExchange.Instance.ClearSubscriptions();
+            MessageExchange.Instance.SetSynchronizationContext(null);
+
             // Initialize the MainForm
             _mainForm = new TestableMainForm();
 
@@ -102,6 +128,10 @@ namespace MobiFlight.UI.Tests
             Directory.CreateDirectory(_tempDirectory);
 
             _mainForm.SetTestPublisher();
+
+            // disable logging
+            originalLoggingState = Log.Instance.Enabled;
+            Log.Instance.Enabled = false;
         }
 
         [TestCleanup]
@@ -114,6 +144,11 @@ namespace MobiFlight.UI.Tests
 
             _mainForm.RestorePublisher();
 
+            // Isolate the next test from subscriptions created by this MainForm
+            // and its ExecutionManager.
+            MessageExchange.Instance.ClearSubscriptions();
+            MessageExchange.Instance.SetSynchronizationContext(null);
+
             try
             {
                 // Clean up test directory
@@ -123,6 +158,11 @@ namespace MobiFlight.UI.Tests
                 }
             }
             catch { }
+            finally
+            {
+                // Restore logging state
+                Log.Instance.Enabled = originalLoggingState;
+            }
         }
 
         /// <summary>
@@ -135,7 +175,6 @@ namespace MobiFlight.UI.Tests
             testProject.SaveFile();
             return filePath;
         }
-
 
         [TestMethod()]
         public void CreateNewProject_ProjectHasUnsavedChanges_Updates_Correctly()
@@ -172,19 +211,42 @@ namespace MobiFlight.UI.Tests
             Assert.IsTrue(_mainForm.ProjectHasUnsavedChanges, "ProjectHasUnsavedChanges should be true when starting with a fresh project.");
         }
 
-
         [TestMethod()]
         public void AddNewFileToProjectTest_ProjectHasUnsavedChanges_Updates_Correctly()
         {
             // Arrange
             _mainForm.InitializeExecutionManager();
-            Assert.IsFalse(_mainForm.ProjectHasUnsavedChanges, "ProjectHasUnsavedChanges should be true after adding a new file.");
+
+            Assert.IsFalse(
+                _mainForm.ProjectHasUnsavedChanges
+            );
+
+            var revisionField = typeof(MainForm).GetField(
+                "_projectChangeRevision",
+                BindingFlags.NonPublic | BindingFlags.Instance
+            );
+
+            Assert.IsNotNull(revisionField);
+
+            long revisionBefore =
+                (long)revisionField.GetValue(_mainForm);
 
             // Act
             _mainForm.AddNewFileToProject("New profile");
 
             // Assert
-            Assert.IsTrue(_mainForm.ProjectHasUnsavedChanges, "ProjectHasUnsavedChanges should be true after adding a new file.");
+            Assert.IsTrue(
+                _mainForm.ProjectHasUnsavedChanges,
+                "Adding a profile should mark the project as dirty."
+            );
+
+            long revisionAfter = (long)revisionField.GetValue(_mainForm);
+
+            Assert.AreEqual(
+                revisionBefore + 1,
+                revisionAfter,
+                "Adding a profile should generate exactly one project change."
+            );
         }
 
         [TestMethod()]
@@ -210,7 +272,6 @@ namespace MobiFlight.UI.Tests
                 { "NONE:No aircraft detected", "Path/To/TestConfig1" },
             };
 
-
             try
             {
                 // Act
@@ -230,7 +291,7 @@ namespace MobiFlight.UI.Tests
         {
             // Arrange
             _mainForm.InitializeExecutionManager();
-            await _mainForm.InitializeProjectListManagerAsync();
+            await _mainForm.InitializeProjectListManagerAsync().ConfigureAwait(false);
 
             var recentFilesCollection = new StringCollection
             {
@@ -246,7 +307,7 @@ namespace MobiFlight.UI.Tests
             Properties.Settings.Default.Save();
 
             // Re-initialize after adding files
-            await _mainForm.InitializeProjectListManagerAsync();
+            await _mainForm.InitializeProjectListManagerAsync().ConfigureAwait(false);
 
             // Create the command message
             var command = new CommandMainMenu
@@ -522,7 +583,93 @@ namespace MobiFlight.UI.Tests
             Assert.AreEqual(!initialAutoRun, settingsMessage.AutoRun,
                 "AutoRun should be toggled in published settings");
         }
+
+        [TestMethod]
+        public void CommandAddConfigItem_CreatesOutputConfigItemWithoutSourceSet()
+        {
+            // Arrange
+            _mainForm.InitializeExecutionManager();
+            _mainForm.InitializeControllerBindingService();
+            var executionManager = _mainForm.ExecutionManager;
+            
+            var configFile = new ConfigFile() { Label = "TestConfigFile" };
+            executionManager.Project.Sim = "msfs";
+            executionManager.Project.ConfigFiles.Add(configFile);
+            
+            // Act - Simulate Frontend action to add config item
+            var jsonMessage = JsonConvert.SerializeObject(new BrowserMessages.Message<CommandAddConfigItem>(new CommandAddConfigItem()));
+
+            _mainForm.Publisher.SimulateIncomingMessage(jsonMessage);
+            
+            // Assert - The new config item should be added to the project's config file
+            Assert.HasCount(1, configFile.ConfigItems, "There should be one config item in the config file");
+            Assert.IsInstanceOfType<OutputConfigItem>(configFile.ConfigItems[0], "Config should be an OutputConfigItem");
+            Assert.IsNull((configFile.ConfigItems[0] as OutputConfigItem).Source, "The Source of the new config item should be null");
+        }
         #endregion
+
+        [TestMethod]
+        public void UndoAddedProfile_RestoresCleanProjectState()
+        {
+            // Arrange
+            _mainForm.InitializeExecutionManager();
+
+            var project = new Project();
+            _mainForm.CreateNewProject(project);
+
+            var filePath = Path.Combine(_tempDirectory, "UndoCleanState.mfproj");
+
+            // Save the project to establish a clean baseline.
+            var saveMethod = typeof(MainForm).GetMethod(
+                "SaveConfig",
+                BindingFlags.NonPublic | BindingFlags.Instance
+            );
+
+            Assert.IsNotNull(saveMethod);
+
+            saveMethod.Invoke(_mainForm, new object[] { filePath });
+
+            Assert.IsFalse(_mainForm.ProjectHasUnsavedChanges);
+
+            int originalProfileCount =
+                _mainForm.ExecutionManager.Project.ConfigFiles.Count;
+
+            // Act: Add a new profile.
+            _mainForm.AddNewFileToProject("Test Profile");
+
+            Assert.IsTrue(_mainForm.ProjectHasUnsavedChanges);
+
+            Assert.HasCount(
+                originalProfileCount + 1,
+                _mainForm.ExecutionManager.Project.ConfigFiles);
+
+            // Simulate the frontend requesting Undo.
+            var undoMessage = JsonConvert.SerializeObject(
+                new Message<object>(
+                    "CommandUndoConfigList",
+                    new CommandUndoConfigList { Steps = 1 }
+                )
+            );
+
+            _mainForm.Publisher.SimulateIncomingMessage(undoMessage);
+
+            // Assert: The profile is removed.
+            Assert.HasCount(
+                originalProfileCount,
+                _mainForm.ExecutionManager.Project.ConfigFiles);
+
+            // The project must no longer be dirty.
+            Assert.IsFalse(
+                _mainForm.ProjectHasUnsavedChanges,
+                "Undoing all changes should restore the clean project state."
+            );
+
+            // The unsaved-changes asterisk must disappear.
+            Assert.DoesNotContain(
+                _mainForm.Text,
+                filePath + "*"
+            );
+        }
 
         public class TestMessagePublisher : IMessagePublisher
         {
@@ -546,9 +693,10 @@ namespace MobiFlight.UI.Tests
 
             public void SimulateIncomingMessage(string jsonMessage)
             {
-                MessageExchange.Instance.SetSynchronizationContextProvider(() => null);
+                // Force inline dispatch - this test's MainForm never calls SetSynchronizationContext,
+                // but the singleton could carry a leftover context from another test class.
+                MessageExchange.Instance.SetSynchronizationContext(null);
                 _onMessageReceived?.Invoke(jsonMessage);
-                MessageExchange.Instance.SetSynchronizationContextProvider(null);
             }
         }
     }

@@ -9,9 +9,11 @@ export default i18n
   .use(initReactI18next)
   .init<HttpBackendOptions>({
     fallbackLng: "en",
-    ns: ["translation", "feed"],
+    ns: ["settings", "wizard", "controller-management", "translation", "feed"],
+    defaultNS: "translation",
+    fallbackNS: "translation",
     debug: true,
     maxRetries: 2,
     retryTimeout: 100,
-    load: "languageOnly"
+    load: "languageOnly",
   })

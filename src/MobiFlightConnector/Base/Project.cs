@@ -1,4 +1,5 @@
 ﻿using MobiFlight.Base.Migration;
+using MobiFlight.Base.Serialization.Json.Resolver;
 using MobiFlight.Controllers;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -20,7 +21,7 @@ namespace MobiFlight.Base
         public string Name { get; set; }
         public string Sim { get; set; }
         public ProjectFeatures Features { get; set; }
-        public List<string> Aircraft { get; set; }
+        public List<AircraftInfo> Aircraft { get; set; }
         public string FilePath { get; set; }
         public bool Favorite { get; set; } = false;
         /// <summary>
@@ -30,7 +31,6 @@ namespace MobiFlight.Base
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public List<ControllerBinding> ControllerBindings { get; set; }
     }
-
 
     /// <summary>
     /// Represents optional features that can be enabled for a MobiFlight project.
@@ -101,7 +101,7 @@ namespace MobiFlight.Base
         public event EventHandler ProjectChanged;
 
         [JsonIgnore]
-        public readonly Version SchemaVersion = new Version(0, 9);
+        public readonly Version SchemaVersion = new Version(0, 11);
         [JsonIgnore]
         public Version OriginalSchemaVersion { get; private set; } = null;
 
@@ -188,11 +188,11 @@ namespace MobiFlight.Base
             }
         }
 
-        private ObservableCollection<string> _aircraft = new ObservableCollection<string>();
+        private ObservableCollection<AircraftInfo> _aircraft = new ObservableCollection<AircraftInfo>();
         /// <summary>
         /// Gets or sets the name of the project.
         /// </summary>
-        public ObservableCollection<string> Aircraft
+        public ObservableCollection<AircraftInfo> Aircraft
         {
             get => _aircraft;
             set
@@ -281,7 +281,7 @@ namespace MobiFlight.Base
                 Name = Name,
                 Sim = Sim,
                 Features = Features,
-                Aircraft = Aircraft?.ToList() ?? new List<string>(),
+                Aircraft = Aircraft?.ToList() ?? new List<AircraftInfo>(),
                 FilePath = FilePath,
                 ControllerBindings = ControllerBindings
             };
@@ -291,8 +291,6 @@ namespace MobiFlight.Base
 
         public void DetermineProjectInfos()
         {
-            Features = new ProjectFeatures();
-
             foreach (var item in ConfigFiles)
             {
                 if (string.IsNullOrEmpty(Sim))
@@ -431,7 +429,7 @@ namespace MobiFlight.Base
             this.Sim = project.Sim;
             this.Features = project.Features.Clone();
             this.Aircraft = project.Aircraft != null ?
-                                new ObservableCollection<string>(project.Aircraft) :
+                                new ObservableCollection<AircraftInfo>(project.Aircraft) :
                                 null;
 
             this.ConfigFiles = project.ConfigFiles != null ?
@@ -484,6 +482,25 @@ namespace MobiFlight.Base
                 }
                 migratedDocument = Precondition_V_0_9_Migration.Apply(migratedDocument);
                 migratedDocument = Output_V_0_9_Migration.Apply(migratedDocument);
+            }
+
+            if (currentVersion < new Version(0, 10))
+            {
+                if (!suppressLogging)
+                {
+                    Log.Instance.log("Applying V0.10 migrations", LogSeverity.Debug);
+                }
+                migratedDocument = V0_10_InputConfigItemDeviceMigration.Apply(migratedDocument);
+            }
+
+            if (currentVersion < new Version(0, 11))
+            {
+                if (!suppressLogging)
+                {
+                    Log.Instance.log("Applying V0.11 migrations", LogSeverity.Debug);
+                }
+                migratedDocument = V0_11_OutputConfigItemDeviceMigration.Apply(migratedDocument);
+                migratedDocument = V0_11_LedModuleAddressMigration.Apply(migratedDocument);
             }
 
             // Update version in migrated document
@@ -547,8 +564,15 @@ namespace MobiFlight.Base
                 }
             }
 
+            // Use custom contract resolver to control serialization of Project properties correctly
+            var settings = new JsonSerializerSettings
+            {
+                ContractResolver = new CustomJsonIgnoreContractResolver(),
+                NullValueHandling = NullValueHandling.Ignore
+            };
+            var document = JObject.FromObject(new PersistedProject(this), JsonSerializer.Create(settings));
+
             // Add version when serializing
-            var document = JObject.FromObject(new PersistedProject(this));
             document["_version"] = SchemaVersion.ToString();
 
             // we don't want to serialize the FilePath
@@ -635,6 +659,56 @@ namespace MobiFlight.Base
             var additionalProject = new Project() { FilePath = fileName };
             additionalProject.OpenFile();
             Merge(additionalProject);
+        }
+
+        /// <summary>
+        /// Creates a new project that contains only the configuration file at the specified index.
+        /// The project settings are kept, and the content of the
+        /// configuration file is embedded so that the new project is self-contained.
+        /// </summary>
+        /// <param name="index">The index of the configuration file to take over.</param>
+        /// <returns>A new project named after the label of the configuration file.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the index is out of range.</exception>
+        public Project CreateProjectFromConfigFile(int index)
+        {
+            if (index < 0 || index >= ConfigFiles.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
+            var configFile = ConfigFiles[index];
+
+            // The copy constructor keeps all project properties,
+            // so that new project properties are taken over automatically.
+            var project = new Project(this)
+            {
+                Name = configFile.Label ?? Name,
+                FilePath = null
+            };
+
+            project.ConfigFiles.Clear();
+            project.ConfigFiles.Add(new ConfigFile
+            {
+                Label = configFile.Label,
+                EmbedContent = true,
+                ConfigItems = configFile.ConfigItems
+            });
+
+            return project;
+        }
+
+        /// <summary>
+        /// Saves the configuration file at the specified index as a new project file.
+        /// The current project and its file path are not modified.
+        /// </summary>
+        /// <param name="index">The index of the configuration file to export.</param>
+        /// <param name="fileName">The path of the project file to create.</param>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the index is out of range.</exception>
+        public void ExportConfigFile(int index, string fileName)
+        {
+            var project = CreateProjectFromConfigFile(index);
+            project.FilePath = fileName;
+            project.SaveFile();
         }
 
         public bool ContainsConfigOfSourceType(Source type)

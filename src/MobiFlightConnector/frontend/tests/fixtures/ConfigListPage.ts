@@ -2,7 +2,8 @@ import { AppMessage, IConfigItem } from "@/types"
 import { MobiFlightPage } from "./MobiFlightPage"
 import testdata from "../data/configlist.testdata.json" with { type: "json" }
 import testProject from "../data/project.testdata.json" with { type: "json" }
-import joystickDefinition from "../data/joystick.definition.json" with { type: "json" }
+import inputActionTestProject from "../data/inputaction.testdata.json" with { type: "json" }
+import joystickDefinitions from "../data/joystick.definition.json" with { type: "json" }
 import midiControllerDefinition from "../data/midicontroller.definition.json" with { type: "json" }
 import {
   ConfigValueFullUpdate,
@@ -44,7 +45,7 @@ export class ConfigListPage {
     const message: AppMessage = {
       key: "JoystickDefinitions",
       payload: {
-        Definitions: [joystickDefinition],
+        Definitions: joystickDefinitions,
       },
     }
     await this.mobiFlightPage.publishMessage(message)
@@ -64,6 +65,7 @@ export class ConfigListPage {
       async (message) => {
         const item = (message as CommandUpdateConfigItem).payload
           .item as IConfigItem
+
         const response = {
           key: "ConfigValuePartialUpdate",
           payload: {
@@ -71,9 +73,29 @@ export class ConfigListPage {
           } as ConfigValuePartialUpdate,
         }
 
-        ;(window as Window).postMessage(response, "*")
+        window.postMessage(response, "*")
       },
     )
+  }
+
+  async simulateConfigItemActiveState(
+    guid: string,
+    active: boolean,
+    variant: "default" | "inputaction" = "default",
+  ) {
+    const project = await this.mobiFlightPage.getTestProjectData(variant)
+
+    const originalItems = project.ConfigFiles[0].ConfigItems
+
+    if (!originalItems.some((item) => item.GUID === guid)) {
+      throw new Error(`ConfigItem not found: ${guid}`)
+    }
+
+    const updatedItems = originalItems.map((item) =>
+      item.GUID === guid ? { ...item, Active: active } : item,
+    )
+
+    await this.configValueFullUpdate(updatedItems as IConfigItem[], 0)
   }
 
   async configValueFullUpdate(
@@ -90,14 +112,38 @@ export class ConfigListPage {
     await this.mobiFlightPage.publishMessage(message)
   }
 
-  async addNewConfigItem(itemType: ConfigItemType, configIndex: number = 0) {
-    const configItems = testProject.ConfigFiles[configIndex].ConfigItems
-    const newItem = configItems.find((i) => i.Type === itemType)
-    if (!newItem)
+  async addNewConfigItem(
+    itemType: ConfigItemType,
+    configIndex: number = 0,
+    variant: "default" | "inputaction" = "default",
+    configItemProps: Partial<IConfigItem> = {},
+  ) {
+    const testdataProject =
+      variant === "default" ? testProject : inputActionTestProject
+    const configItems = testdataProject.ConfigFiles[configIndex].ConfigItems
+    const templateInputConfig = {
+      Active: true,
+      Controller: null,
+      Device: undefined,
+      GUID: "b2c3d4e5-f6a7-8901-bcde-f12345678902",
+      Name: "Empty Input Config Item",
+      Type: "InputConfigItem",
+    }
+    const templateItem =
+      itemType === "InputConfigItem"
+        ? templateInputConfig
+        : configItems.find((i) => i.Type === itemType)
+    if (!templateItem)
       throw new Error(`No test data found for item type ${itemType}`)
 
-    newItem.GUID = crypto.randomUUID()
-    newItem.Name = `New ${itemType} (created from test)`
+    const newItem = {
+      ...templateItem,
+      ...{
+        GUID: crypto.randomUUID(),
+        Name: `New ${itemType} (created from test)`,
+      },
+      ...configItemProps,
+    }
 
     const newTestData = [...configItems, newItem]
 
@@ -110,9 +156,32 @@ export class ConfigListPage {
     }
     await this.mobiFlightPage.publishMessage(message)
   }
+  async duplicateConfigItem(
+    index: number,
+    variant: "default" | "inputaction" = "default",
+  ) {
+    const testdataProject =
+      variant === "default" ? testProject : inputActionTestProject
+    const configItems = [...testdataProject.ConfigFiles[0].ConfigItems]
+
+    const duplicated = {
+      ...configItems[index],
+      GUID: crypto.randomUUID(),
+    }
+
+    configItems.splice(index + 1, 0, duplicated)
+
+    await this.mobiFlightPage.publishMessage({
+      key: "ConfigValueFullUpdate",
+      payload: {
+        ConfigIndex: 0,
+        ConfigItems: configItems,
+      },
+    })
+  }
 
   getConfigItemByIndex(itemIndex: number): IConfigItem {
-    return testdata[itemIndex]
+    return testdata[itemIndex] as IConfigItem
   }
 
   async updateConfigItemStatus(
@@ -209,5 +278,22 @@ export class ConfigListPage {
     const filterInput =
       this.mobiFlightPage.page.getByPlaceholder("Filter items...")
     await filterInput.fill(text)
+  }
+
+  async clickEditButtonForRow(row: number) {
+    const editButton = this.mobiFlightPage.page
+      .getByRole("row")
+      .nth(row)
+      .getByRole("button", { name: "Edit" })
+    await editButton.click()
+  }
+
+  getConfigItemRow(row: number) {
+    return this.mobiFlightPage.page.getByRole("row").nth(row)
+  }
+
+  getClickableConfigListRowCell(rowIndex: number) {
+    const row = this.getConfigItemRow(rowIndex)
+    return row.getByRole("cell").nth(1)
   }
 }

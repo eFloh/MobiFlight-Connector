@@ -4,6 +4,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@font-face {
+    font-family: "lcd1602";
+    font-display: swap;
+    src: url("/font/lcd1602.woff2") format("woff2");
+}
+
 @theme {
   --ring-width-2: 1px;
 
@@ -58,6 +64,13 @@
   --animate-accordion-up: accordion-up 0.2s ease-out;
   --animate-low-bounce: low-bounce 800ms ease-in-out infinite;
   --animate-highlight: highlight 2s ease-out;
+  --animate-sponsor-tagline-fade-in: sponsor-tagline-fade-in 2s ease-out both;
+  --animate-sponsor-row-cycle: sponsor-row-cycle 2s ease-in-out both;
+
+  --color-cfgoutput: var(--color-pink-600);
+  --color-cfginput: var(--color-teal-700);
+
+  --font-lcd: "lcd1602";
 
   @keyframes accordion-down {
     from {
@@ -90,6 +103,71 @@
     from {
       background-color: transparent;
     }
+  }
+  @keyframes collapsible-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--radix-collapsible-content-height);
+    }
+  }
+  @keyframes collapsible-up {
+    from {
+      height: var(--radix-collapsible-content-height);
+    }
+    to {
+      height: 0;
+    }
+  }
+
+  --animate-wiggle: wiggle 100ms ease-in-out infinite;
+  @keyframes wiggle {
+    0%,
+    100% {
+      transform: translateX(-5px);
+    }
+    50% {
+      transform: translateX(5px);
+    }
+  }
+
+  @keyframes sponsor-tagline-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes sponsor-row-cycle {
+    0% {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+    15% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    75% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(-18px);
+    }
+  }
+
+  --animate-collapsible-down: collapsible-down 0.2s ease-out;
+  --animate-collapsible-up: collapsible-up 0.2s ease-out;
+}
+
+@layer theme {
+  .dark {
+    --color-cfgoutput: var(--color-pink-900);
+    --color-cfginput: var(--color-teal-900);
   }
 }
 
@@ -193,7 +271,10 @@
     font-size: 10.5pt;
     @apply border-border;
   }
+  html,
   body {
+    height: 100%;
+    overflow: hidden;
     @apply bg-background text-foreground;
   }
 }
@@ -210,8 +291,8 @@
   }
 }
 
-/* 
-  Add pointer cursor to all buttons and elements with role="button" 
+/*
+  Add pointer cursor to all buttons and elements with role="button"
   The default cursor had changed with tailwindcss v4.
 */
 @layer base {
@@ -232,9 +313,18 @@
   }
 
   .inset-shadow-l-sm {
-    --tw-inset-shadow: inset 0 0 2px var(--tw-inset-shadow-color, rgb(0 0 0 / 0.05));
-    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    --tw-inset-shadow: inset 0 0 2px
+      var(--tw-inset-shadow-color, rgb(0 0 0 / 0.05));
+    box-shadow:
+      var(--tw-inset-shadow), var(--tw-inset-ring-shadow),
+      var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
     clip-path: inset(0px 0px 0px 2px);
+  }
+}
+
+@layer utilities {
+  .gold-shimmer {
+    @apply bg-[linear-gradient(90deg,#fbbf24_0%,#fde68a_35%,#ffffff_50%,#fde68a_65%,#fbbf24_100%)] bg-size-[250%_100%] bg-position-[-100%_0] transition-[background-position] duration-1000 ease-out;
   }
 }
 
@@ -242,3 +332,9 @@
 @custom-variant vsm (@media (min-height: 650px));
 @custom-variant vlg (@media (min-height: 900px));
 @custom-variant vxl (@media (min-height: 1200px));
+
+@layer components {
+  .text-code {
+    @apply font-mono text-sm tracking-widest whitespace-pre-wrap;
+  }
+}

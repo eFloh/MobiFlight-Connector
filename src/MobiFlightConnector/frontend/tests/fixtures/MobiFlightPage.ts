@@ -1,10 +1,13 @@
 import { CommandMessageKey, CommandMessage } from "@/types/commands"
 import { AppMessage, ProjectStatus } from "@/types/messages"
 import { expect, type Locator, type Page } from "@playwright/test"
+import Settings from "@/types/settings"
 import testProject from "../data/project.testdata.json" with { type: "json" }
+import inputActionTestProject from "../data/inputaction.testdata.json" with { type: "json" }
 import recentProjects from "../data/recentProjects.testdata.json" with { type: "json" }
 import connectedControllers from "../data/connectedControllers.testdata.json" with { type: "json" }
-import { Project } from "@/types"
+import defaultSettings from "../data/settings.testdata.json" with { type: "json" }
+import { LogEntry, LogLevel, Project } from "@/types"
 import { ProjectInfo } from "@/types/project"
 import { ControllerBinding } from "@/types/controller"
 import { AuthContextProps } from "react-oidc-context"
@@ -162,7 +165,9 @@ export class MobiFlightPage {
       payload: {
         Name: "Test Project",
         FilePath: "SomeFilePath.mfproj",
-        ConfigFiles: [],
+        ConfigFiles: [
+          { ConfigItems: [], FileName: "Config1", Label: "Config 1" },
+        ],
         Sim: "msfs",
         Features: {
           FSUIPC: false,
@@ -172,16 +177,23 @@ export class MobiFlightPage {
       } as Project,
     }
     await this.publishMessage(message)
+    await this.initWithRecentProjects()
+    await this.initWithConnectedControllers()
   }
 
-  async initWithTestData() {
+  async initWithTestData(variant: "default" | "inputaction" = "default") {
+    const project = variant === "default" ? testProject : inputActionTestProject
     const message: AppMessage = {
       key: "Project",
-      payload: testProject,
+      payload: project,
     }
     await this.publishMessage(message)
     await this.initWithRecentProjects()
     await this.initWithConnectedControllers()
+  }
+
+  async getTestProjectData(variant: "default" | "inputaction" = "default") {
+    return variant === "default" ? testProject : inputActionTestProject
   }
 
   async initWithTestDataAndSpecificProfileCount(profileCount: number) {
@@ -224,9 +236,12 @@ export class MobiFlightPage {
     await this.publishMessage(connectedControllersMessage)
   }
 
-  async initWithTestDataAndSpecificProjectProps(props: Partial<Project>) {
+  async initWithTestDataAndSpecificProjectProps(
+    props: Partial<Project>,
+    variant: "default" | "inputaction" = "default",
+  ) {
     const testProjectWithProps = {
-      ...testProject,
+      ...(variant === "default" ? testProject : inputActionTestProject),
       ...props,
     }
 
@@ -235,6 +250,7 @@ export class MobiFlightPage {
       payload: testProjectWithProps,
     }
     await this.publishMessage(message)
+    await this.initWithConnectedControllers()
     await this.initWithRecentProjects()
   }
 
@@ -336,5 +352,70 @@ export class MobiFlightPage {
         Authenticated: true,
       },
     })
+  }
+  // Opens the log panel by simulating toggle command and the respective settings update.
+  async openLogPanel() {
+    const logPanel = this.page.getByTestId("log-panel")
+    const logPanelVisible = await logPanel.isVisible()
+    if (logPanelVisible) return
+
+    await this.publishCommand({
+      key: "CommandMainMenu",
+      payload: {
+        action: "view.log.toggle",
+      },
+    })
+
+    await this.sendSettings({
+      LogEnabled: true,
+    } as Partial<Settings>)
+    
+    await expect(logPanel).toBeVisible()
+  }
+
+  // Closes the log panel by simulating toggle command and the respective settings update.
+  async closeLogPanel() {
+    const logPanel = this.page.getByTestId("log-panel")
+    const logPanelVisible = await logPanel.isVisible()
+    if (!logPanelVisible) return
+
+    await this.publishCommand({
+      key: "CommandMainMenu",
+      payload: {
+        action: "view.log.toggle",
+      },
+    })
+    
+    await this.sendSettings({
+      LogEnabled: false,
+    })
+
+    await expect(logPanel).not.toBeVisible()
+  }
+
+  // Sends a Settings message that masquerades as the real backend: a *complete*
+  // Settings object with only the fields under test overridden.
+  async sendSettings(overrides: Partial<Settings>) {
+    const payload: Settings = { ...(defaultSettings as Settings), ...overrides }
+    await this.publishMessage({
+      key: "Settings",
+      payload,
+    })
+  }
+
+  // Injects a fake backend log message into the app.
+  // The LogPanel listens for "LogEntry" messages on window via useAppMessage —
+  // the same channel all other backend messages use.
+  async sendLogEntry(severity: LogLevel, message: string, timestamp?: string) {
+    const msg: AppMessage = {
+      key: "LogEntry",
+      payload: {
+        Id: crypto.randomUUID(),
+        Message: message,
+        Severity: severity,
+        Timestamp: timestamp ?? new Date().toISOString(),
+      } as LogEntry,
+    }
+    await this.publishMessage(msg)
   }
 }

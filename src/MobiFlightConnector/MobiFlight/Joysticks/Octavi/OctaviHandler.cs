@@ -9,7 +9,7 @@ namespace MobiFlight.Joysticks.Octavi
         private const string Shift_VButton_Name = "Button_SHIFT_SW";
         private const string Unshift_VButton_Name = "Button_UNSHIFT_SW";
 
-        private bool isInShiftMode = false;
+        public bool IsInShiftMode { get; private set; } = false;
         private OctaviReport lastReport = new OctaviReport();
         private readonly List<string> buttons = new List<string>();
         private readonly Dictionary<(OctaviReport.OctaviState state, bool isShifted, OctaviEncoder encoder), int> encoderMappings;
@@ -101,13 +101,9 @@ namespace MobiFlight.Joysticks.Octavi
                 }
 
                 // DCT, MENU, CLR, ENT, CDI, OBS, MSG, FLP, VNAV, PROC
-                if (context.state == OctaviReport.OctaviState.STATE_FMS1 ||
-                    context.state == OctaviReport.OctaviState.STATE_FMS2)
+                if (IsFmsContext(context))
                 {
-                    buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_DCT), ToButton($"Button_{context.name}_DCT"));
-                    buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_MENU), ToButton($"Button_{context.name}_MENU"));
-                    buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_CLR), ToButton($"Button_{context.name}_CLR"));
-                    buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_ENT), ToButton($"Button_{context.name}_ENT"));
+                    AddRightColumnButtonMappings(context);
                     buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_AP), ToButton($"Button_{context.name}_CDI"));
                     buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_AP_HDG), ToButton($"Button_{context.name}_OBS"));
                     buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_AP_NAV), ToButton($"Button_{context.name}_MSG"));
@@ -115,9 +111,6 @@ namespace MobiFlight.Joysticks.Octavi
                     buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_AP_ALT), ToButton($"Button_{context.name}_VNAV"));
                     buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_AP_VS), ToButton($"Button_{context.name}_PROC"));
                 }
-                /* else: why can't we use these buttons out of FMS-States?
-                 * e.g. Context COM1 Button -D-> could be used to set the radio to VATSIM Unicom "122.800"
-                 */
 
                 // AP, HDG, NAV, APR, ALT, VS (AP context only for now to not mess up the ordering of buttons)
                 if (context.state == OctaviReport.OctaviState.STATE_AP)
@@ -129,15 +122,33 @@ namespace MobiFlight.Joysticks.Octavi
             // AP, HDG, NAV, APR, ALT, VS (remaining Autopilot-enabled contexts)
             foreach (var context in contexts)
             {
-                if (context.state != OctaviReport.OctaviState.STATE_FMS1 &&
-                    context.state != OctaviReport.OctaviState.STATE_FMS2 &&
-                    context.state != OctaviReport.OctaviState.STATE_AP)
+                if (!IsFmsContext(context) && context.state != OctaviReport.OctaviState.STATE_AP)
                 {
                     AddAutopilotButtonMappings(context);
                 }
             }
 
+            // DCT, MENU, CLR, ENT (remaining contexts, added last to keep the order of all earlier buttons)
+            foreach (var context in contexts.Where(c => !IsFmsContext(c)))
+            {
+                AddRightColumnButtonMappings(context);
+            }
+
             JoystickButtonNames = buttons.AsReadOnly();
+        }
+
+        private static bool IsFmsContext(Context context)
+        {
+            return context.state == OctaviReport.OctaviState.STATE_FMS1 ||
+                   context.state == OctaviReport.OctaviState.STATE_FMS2;
+        }
+
+        private void AddRightColumnButtonMappings(Context context)
+        {
+            buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_DCT), ToButton($"Button_{context.name}_DCT"));
+            buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_MENU), ToButton($"Button_{context.name}_MENU"));
+            buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_CLR), ToButton($"Button_{context.name}_CLR"));
+            buttonMappings.Add((context.state, context.isShifted, OctaviReport.OctaviButtons.HID_BTN_ENT), ToButton($"Button_{context.name}_ENT"));
         }
 
         private void AddAutopilotButtonMappings(Context context)
@@ -178,30 +189,30 @@ namespace MobiFlight.Joysticks.Octavi
                     buttonEvents.Add((unshift_vButton, MobiFlightButton.InputEvent.RELEASE));
                 }
 
-                isInShiftMode = false;
+                this.IsInShiftMode = false;
             }
             else if (pressed.HasFlag(OctaviReport.OctaviButtons.HID_ENC_SW) && this.definition.Inputs.Any(JoystickInput => JoystickInput.Id == (int)report.contextState))
             {
-                /* Button events will be generated by finding the corrensponding ButtonMapping in the loop at the end. */
-                isInShiftMode = !isInShiftMode;
+                /* Button events will be generated by finding the corresponding ButtonMapping in the loop at the end. */
+                this.IsInShiftMode = !this.IsInShiftMode;
             }
 
             // Encoders (Note: No RELEASE events required for encoders)
             for (int i = 0; i < report.outerEncoderDelta; i++)
             {
-                buttonEvents.Add((encoderMappings[(report.contextState, isInShiftMode, OctaviEncoder.OUTER_INC)], MobiFlightButton.InputEvent.PRESS));
+                buttonEvents.Add((encoderMappings[(report.contextState, this.IsInShiftMode, OctaviEncoder.OUTER_INC)], MobiFlightButton.InputEvent.PRESS));
             }
             for (int i = 0; i > report.outerEncoderDelta; i--)
             {
-                buttonEvents.Add((encoderMappings[(report.contextState, isInShiftMode, OctaviEncoder.OUTER_DEC)], MobiFlightButton.InputEvent.PRESS));
+                buttonEvents.Add((encoderMappings[(report.contextState, this.IsInShiftMode, OctaviEncoder.OUTER_DEC)], MobiFlightButton.InputEvent.PRESS));
             }
             for (int i = 0; i < report.innerEncoderDelta; i++)
             {
-                buttonEvents.Add((encoderMappings[(report.contextState, isInShiftMode, OctaviEncoder.INNER_INC)], MobiFlightButton.InputEvent.PRESS));
+                buttonEvents.Add((encoderMappings[(report.contextState, this.IsInShiftMode, OctaviEncoder.INNER_INC)], MobiFlightButton.InputEvent.PRESS));
             }
             for (int i = 0; i > report.innerEncoderDelta; i--)
             {
-                buttonEvents.Add((encoderMappings[(report.contextState, isInShiftMode, OctaviEncoder.INNER_DEC)], MobiFlightButton.InputEvent.PRESS));
+                buttonEvents.Add((encoderMappings[(report.contextState, this.IsInShiftMode, OctaviEncoder.INNER_DEC)], MobiFlightButton.InputEvent.PRESS));
             }
 
             // Buttons
@@ -209,7 +220,7 @@ namespace MobiFlight.Joysticks.Octavi
             {
                 if (pressed.HasFlag(button) || released.HasFlag(button))
                 {
-                    if (buttonMappings.TryGetValue((report.contextState, isInShiftMode, button), out int buttonIndex))
+                    if (buttonMappings.TryGetValue((report.contextState, this.IsInShiftMode, button), out int buttonIndex))
                     {
                         var inputEvent = pressed.HasFlag(button) ? MobiFlightButton.InputEvent.PRESS : MobiFlightButton.InputEvent.RELEASE;
                         buttonEvents.Add((buttonIndex, inputEvent));

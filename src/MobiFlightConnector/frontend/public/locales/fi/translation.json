@@ -4,12 +4,12 @@
       "OpenMenu": "Avaa valikko"
     },
     "Overlay": {
-      "OpeningWizard": "Avataan opastettua toimintoa...",
+      "OpeningWizard": "Avataan ohjattua toimintoa...",
       "SavingChanges": "Tallennetaan projektia..."
     },
     "HubHopUpdate": {
       "Error": "HubHop-päivitys epäonnistui. Yritä myöhemmin uudelleen.",
-      "Success": "HubHop-päivitys suoritettu onnistuneesti!",
+      "Success": "HubHop-päivitys onnistui!",
       "Title": "HubHop-päivitys on saatavilla",
       "Description": "HubHop-tietokantasi on yli {{days}} päivää vanha. Haluatko päivittää sen nyt?",
       "Title.Downloading": "Ladataan HubHop-päivitystä..."
@@ -17,6 +17,20 @@
     "Error": {
       "FallbackTitle": "Hupsista, jotain meni vikaan!",
       "Unknown": "Tuntematon virhe."
+    },
+    "ComboBox": {
+      "NoOptions": "Kohteita ei löytynyt.",
+      "Placeholder": "Valitse...",
+      "SearchPlaceholder": "Haku..."
+    },
+    "Copy": "Kopioi",
+    "Paste": "Liitä",
+    "NewFeature": "Uusi",
+    "Close": "Sulje",
+    "FacetedFilter": {
+      "Selected": "{{items}} valittu",
+      "Clear": "Tyhjennä suodattimet",
+      "NoResultsFound": "Tuloksia ei löytynyt."
     }
   },
   "MainMenu": {
@@ -30,6 +44,10 @@
       "RecentProjects.None": "Ei projekteja",
       "Exit": "Lopeta"
     },
+    "Edit": {
+      "Label": "Muokkaa",
+      "Undo": "Kumoa"
+    },
     "View": {
       "Label": "Näytä",
       "Zoom": {
@@ -41,6 +59,10 @@
           "In": "Ctrl++",
           "Out": "Ctrl+-"
         }
+      },
+      "Log": {
+        "Show": "Näytä lokipaneeli",
+        "Hide": "Piilota lokipaneeli"
       }
     },
     "Extras": {
@@ -49,6 +71,7 @@
       "MSFS.ReinstallWASMModule": "Asenna WASM-moduuli uudelleen",
       "CopyLogs": "Kopioi loki leikepöydälle",
       "ControllerBindings": "Ohjainten yhdistäminen",
+      "ManageControllers": "Hallitse ohjaimia",
       "Settings": "Asetukset"
     },
     "Help": {
@@ -72,7 +95,7 @@
     "CustomDevice": "Mukautettu laite",
     "InputShiftRegister": "Syötön siirtorekisteri",
     "Button": "Painike",
-    "Encoder": "Kiertokytkin (Encoder)",
+    "Encoder": "Enkooderi",
     "AnalogInput": "Analoginen syöttö (Potentiometri)",
     "-": "ei asetettu",
     "OutputConfigItem": "Lähdön määritys",
@@ -176,18 +199,31 @@
       },
       "Aircraft": {
         "Label": "Lentokone",
-        "HelpText": "Valitse tähän projektiin käytetty lentokone."
+        "HelpText": "Valitse tähän projektiin käytetty lentokone.",
+        "Description": "Valitse yksi tai useampi lentokone, ja rajaa oletuksena näytettäviä esiasetuksia ja lentokoneita",
+        "Dialog": {
+          "Title": "Lentokoneasetukset",
+          "Description": "Valitse yksi tai useampi lentokone, jotka haluat ottaa käyttöön tässä projektissa.",
+          "SelectedAircraft": {
+            "Title": "Valitut lentokoneet",
+            "Count": "{{count}} valittu",
+            "None": "Ei valittuja lentokoneita. Suodattimia ei käytetä. Kaikki vaihtoehdot ovat käytettävissä."
+          },
+          "AvailableAircraft": {
+            "Title": "Saatavilla olevat lentokoneet",
+            "Count": "{{count}} saatavilla",
+            "None": "Ei saatavilla olevia lentokoneita."
+          },
+          "SearchPlaceholder": "Etsi lentokoneita...",
+          "NoAircraftFound": "Ei lisälentokoneita saatavilla."
+        },
+        "EditList": "Muokkaa lentokonelistaa",
+        "NotSupported": "Lentokoneen valinta ei ole tuettu tässä simulaattorissa."
       },
       "Buttons": {
         "Create": "Luo projekti",
         "Update": "Päivitä projekti"
       }
-    },
-    "UnsavedChanges": {
-      "Title": "Tallentamattomia muutoksia",
-      "Description": "Projektissasi on tallentamattomia muutoksia. Mitä haluat tehdä?",
-      "Save": "Tallenna muutokset",
-      "Discard": "Hylkää muutokset"
     }
   },
   "ConfigList": {
@@ -199,10 +235,7 @@
         "ConfigType": "Määritystyyppi",
         "Device": "Ohjain",
         "Type": "Laitteet",
-        "Name": "Nimet",
-        "Selected": "{{items}} valittu",
-        "Clear": "Tyhjennä suodattimet",
-        "NoResultsFound": "Tuloksia ei löytynyt."
+        "Name": "Nimet"
       },
       "NotSet": "ei asetettu",
       "Reset": "Nollaa suodattimet",
@@ -236,7 +269,7 @@
       }
     },
     "Table": {
-      "NoResultsFound": "Tämä on uusi konfiguraatio. Lisää kohteita.",
+      "NoResultsFound": "Tässä profiilissa ei ole vielä yhtään määritystä.",
       "DropHereToAdd": "Pudota tähän lisätäksesi uusia kohteita.",
       "NoResultsMatchingFilter": "Suodatinta vastaavia tuloksia ei löytynyt.",
       "Drag": {
@@ -290,6 +323,24 @@
         "Description": "Määrityksesi ei vastaa nykyisiä suodatinasetuksia, joten se ei näy luettelossa.",
         "Action": "Nollaa suodattimet"
       }
+    },
+    "History": {
+      "Item": {
+        "Added": "Lisätty",
+        "Duplicated": "Monistettu",
+        "Deleted": "Poistettu",
+        "Renamed": "Nimetty uudelleen",
+        "Edited": "Muokattu",
+        "Toggled": "Aktiivisuustila vaihdettu",
+        "Moved": "Siirretty"
+      },
+      "Profile": {
+        "Added": "Profiili lisätty",
+        "Rename": "Profiili nimetty uudelleen",
+        "Deleted": "Profiili poistettu",
+        "Merged": "Profiilit yhdistetty",
+        "Moved": "Profiili siirretty"
+      }
     }
   },
   "Notifications": {
@@ -317,6 +368,11 @@
     "ProjectFileLoadError": {
       "Title": "Projektin lataaminen epäonnistui",
       "Description": "Virhe avattaessa tiedostoa {{fileName}} - {{errorMessage}}"
+    },
+    "ConfigListUndoFailed": {
+      "Title": "Kumoaminen epäonnistui",
+      "Description": "Toiminnon {{action}} kumoaminen epäonnistui. Historia säilytettiin. Katso lisätietoja lokista.",
+      "UnknownAction": "Tuntematon toiminto"
     }
   },
   "Startup": {
@@ -327,12 +383,17 @@
     "Finished": "Valmis.",
     "Test": {
       "Loading": "Ladataan..."
+    },
+    "GoldSponsors": {
+      "Description": "Kiitos <gold>kultasponsoreillemme</gold> MobiFlightin kehityksen tukemisesta.",
+      "LogoAlt": "{{sponsorName}}-logo",
+      "OpenSponsorLink": "Avaa {{sponsorName}}-verkkosivusto"
     }
   },
   "Feed": {
     "Title": "Yhteisön uutiset",
     "Description": "Uutisia ja päivityksiä MobiFlight-yhteisöltä.",
-    "NoPosts": "Ei uutisia saatavilla.",
+    "NoPosts": "Uutisia ei ole saatavilla.",
     "Filter": {
       "all": "Kaikki",
       "shop": "Tarjoukset",
@@ -342,10 +403,16 @@
   },
   "Dialog": {
     "General": {
+      "GoBack": "Takaisin",
       "Cancel": "Peruuta",
       "Close": "Sulje",
+      "Save": "Tallenna",
+      "Done": "Valmis",
       "SaveChanges": "Tallenna muutokset",
-      "ApplyChanges": "Käytä muutoksia"
+      "ApplyChanges": "Hyväksy muutokset",
+      "DiscardChanges": "Hylkää muutokset",
+      "ResetFilters": "Nollaa suodattimet",
+      "PendingChangesMessage": "Sinulla on keskeneräisiä muutoksia. Hyväksy muutokset tai valitse Peruuta, jos haluat poistua tallentamatta."
     },
     "ControllerBinding": {
       "Title": "Ohjainten yhdistäminen",
@@ -359,7 +426,54 @@
       },
       "ControllersInProject": "{{count}} projektissa käytettyä ohjainta",
       "ConnectedControllers": "{{count}} PC:hen yhdistettyä ohjainta",
-      "AllSet": "Valmista! Kaikki käytetyt ohjaimet on yhdistetty."
+      "AllSet": "Valmista! Kaikki käytetyt ohjaimet on yhdistetty.",
+      "SelectController": "Valitse ohjain",
+      "SearchController": "Etsi ohjainta...",
+      "NoControllerFound": "Ohjaimia ei löytynyt."
+    },
+    "History": {
+      "Undo": "Kumoa",
+      "Title": "Historia",
+      "Original": "Alkuperäinen määritys",
+      "ConfigurationChanged": "Määritystä muutettu",
+      "Oldest": "Vanhin tila",
+      "Current": "Nykyinen tila",
+      "NameChanged": "Nimi muutettu",
+      "TriggerChanged": "Laukaisin muutettu",
+      "Precondition": {
+        "Added": "Lisätty",
+        "Removed": "Poistettu",
+        "Changed": "Muutettu",
+        "Enabled": "Otettu käyttöön",
+        "Disabled": "Poistettu käytöstä"
+      },
+      "Modifier": {
+        "Added": "Lisätty",
+        "Removed": "Poistettu",
+        "Enabled": "Otettu käyttöön",
+        "Disabled": "Poistettu käytöstä",
+        "ExpressionChanged": "Lauseke muutettu",
+        "Changed": "Muutettu"
+      },
+      "Reference": {
+        "Added": "Lisätty",
+        "Removed": "Poistettu",
+        "Enabled": "Otettu käyttöön",
+        "Disabled": "Poistettu käytöstä",
+        "Changed": "Muutettu"
+      },
+      "Action": {
+        "TypeChanged": "Toiminnon tyyppi muutettu",
+        "CodeChanged": "Koodi muutettu",
+        "Changed": "Toimintoa muutettu",
+        "PresetChanged": "Esiasetus muutettu",
+        "ExpressionChanged": "Lauseke muutettu"
+      }
+    },
+    "UnsavedChanges": {
+      "Title": "Hylätäänkö muutokset?",
+      "Description": "Sinulla on tallentamattomia muutoksia. Haluatko varmasti hylätä ne?",
+      "KeepEditing": "Jatka muokkaamista"
     }
   },
   "Auth": {
@@ -391,6 +505,46 @@
     },
     "Action": {
       "Upgrade": "Nosta tasoa"
+    }
+  },
+  "LogPanel": {
+    "Title": "Loki",
+    "Empty": "Odotetaan lokimerkintöjä",
+    "Filter": {
+      "Placeholder": "Suodata lokimerkintöjä...",
+      "NoResults": "Ei merkintöjä, jotka vastaavat suodatinta.",
+      "Clear": "Tyhjennä suodattimet"
+    },
+    "Resume": "Jatka vieritystä",
+    "Pause": "Pysäytä vieritys",
+    "Close": "Sulje lokipaneeli"
+  },
+  "About": {
+    "Tabs": {
+      "About": "Tietoja",
+      "Licenses": "Lisenssit"
+    },
+    "Contact": {
+      "Title": "Ota yhteyttä",
+      "Discord": {
+        "Title": "Discord",
+        "Description": "Liity yhteisöpalvelimellemme"
+      },
+      "Email": {
+        "Title": "Sähköposti",
+        "Description": "info@mobiflight.com"
+      }
+    },
+    "Ecosystem": {
+      "Title": "MobiFlight-ekosysteemi"
+    },
+    "Licenses": {
+      "Title": "Kirjastot ja riippuvuudet",
+      "Description": "MobiFlight Connectorin käyttämät kirjastot - Kiitos tekijöille niiden tarjoamisesta!"
+    },
+    "Credits": {
+      "Font": "\"BoeingCDULarge font\" - Gijs de Rooij",
+      "ThankYou": "Kiitos!"
     }
   }
 }

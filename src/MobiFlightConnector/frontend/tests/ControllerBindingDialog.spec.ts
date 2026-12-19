@@ -117,10 +117,9 @@ test("Confirm Controller Binding assignment works correctly", async ({
   await controllerDropDown.click()
   const options = page.getByRole("listbox").getByRole("option")
 
-  // click second option
-  await options.nth(1).click()
-  const saveButton = dialog.getByRole("button", { name: "Apply Changes" })
-  await saveButton.click()
+  await options.filter({ hasText: "Alpha Flight Controls Lite" }).click()
+  const applyChangesButton = dialog.getByRole("button", { name: "Apply Changes" })
+  await applyChangesButton.click()
   await expect(dialog).not.toBeVisible()
 
   const commandsAfterClick = await mobiFlightPage.getTrackedCommands()
@@ -142,6 +141,7 @@ test("Confirm Controller Binding assignment works correctly", async ({
     "JS-c0875190-3b89-11ed-8007-444553540000",
   )
   expect(updatedBinding!.Status).toBe("Match")
+  expect(updatedBinding!.BoundController?.Devices).toBeUndefined()
 })
 
 test("Confirm Controller Binding Dialog filters correctly", async ({
@@ -202,7 +202,7 @@ test("Confirm Controller Binding Dialog filters correctly after updating status"
   const options = controllerDropDownList.getByRole("option")
   await expect(options).toHaveCount(7)
 
-  await options.nth(1).click()
+  await options.filter({ hasText: "Alpha Flight Controls Lite" }).click()
   await expect(controllerDropDown).toHaveText(/Alpha Flight Controls Lite/)
 
   // Click on any other filter to update the controller bindings list
@@ -219,6 +219,59 @@ test("Confirm Controller Binding Dialog filters correctly after updating status"
   await expect(
     dialog.getByTestId("controller-binding-item").filter({ visible: true }),
   ).toHaveCount(1)
+})
+
+test("Confirm Controller Binding Dialog lists controllers of the same type first", async ({
+  configListPage,
+  page,
+}) => {
+  const mobiFlightPage = configListPage.mobiFlightPage
+
+  await configListPage.gotoPage()
+  await mobiFlightPage.initWithTestData()
+  await mobiFlightPage.openControllerBindingsDialog()
+  const dialog = page.getByRole("dialog", { name: "Controller Bindings" })
+  const options = page.getByRole("listbox").getByRole("option")
+
+  await test.step("Joysticks are listed first for a joystick", async () => {
+    await dialog.getByRole("button", { name: "Manual bind" }).click()
+    const controllerBindingItem = dialog
+      .getByTestId("controller-binding-item")
+      .filter({ visible: true })
+    await expect(controllerBindingItem).toContainText("Alpha Flight Controls")
+    await controllerBindingItem.getByRole("combobox").click()
+
+    await expect(options).toHaveText([
+      /^Alpha Flight Controls Lite/,
+      /^Bravo Throttle Quadrant/,
+      /^MFG Crosswind V2\/3/,
+      /^Octavi/,
+      /^ProtoBoard-v2/,
+      /^Throttle B/,
+      /^miniCOCKPIT miniFCU/,
+    ])
+    await page.keyboard.press("Escape")
+    await expect(options).toHaveCount(0)
+  })
+
+  await test.step("MobiFlight boards are listed first for a MobiFlight board", async () => {
+    await dialog.getByRole("button", { name: "Auto-bind" }).click()
+    const controllerBindingItem = dialog
+      .getByTestId("controller-binding-item")
+      .filter({ visible: true })
+    await expect(controllerBindingItem).toContainText("ProtoBoard-v2")
+    await controllerBindingItem.getByRole("combobox").click()
+
+    await expect(options).toHaveText([
+      /^ProtoBoard-v2/,
+      /^miniCOCKPIT miniFCU/,
+      /^Alpha Flight Controls Lite/,
+      /^Bravo Throttle Quadrant/,
+      /^Throttle B/,
+      /^MFG Crosswind V2\/3/,
+      /^Octavi/,
+    ])
+  })
 })
 
 test.describe("Controller Bindings Update Message Tests", () => {
@@ -295,4 +348,44 @@ test.describe("Controller Bindings Update Message Tests", () => {
     const thirdItem = controllerBindingItems.nth(2)
     await expect(thirdItem).toContainText("Original Controller 1")
   })
+})
+
+// see: https://github.com/MobiFlight/MobiFlight-Connector/issues/2971
+test("Confirm Controller Binding Dialog input field content can be deleted using backspace", async ({
+  configListPage,
+  page,
+}) => {
+  const mobiFlightPage = configListPage.mobiFlightPage
+
+  await configListPage.gotoPage()
+  await mobiFlightPage.initWithTestData()
+
+  const rows = await page.getByRole("row")
+  // initially 7 items
+  await expect(rows).toHaveCount(17)
+
+  const firstRow = rows.first()
+  await firstRow.click()
+
+  await mobiFlightPage.openControllerBindingsDialog()
+  const dialog = page.getByRole("dialog", { name: "Controller Bindings" })
+  const comboboxConnected = dialog.getByRole("combobox").first()
+
+  await comboboxConnected.click()
+  const searchInput = page.getByPlaceholder("Search controller...")
+  await searchInput.fill("Test")
+  await expect(searchInput).toHaveValue("Test")
+  await searchInput.focus()
+  await page.keyboard.press("Backspace")
+  await expect(searchInput).toHaveValue("Tes")
+  
+  // Close the options overlay
+  await page.keyboard.press("Escape") 
+  await expect(searchInput).not.toBeVisible()
+
+  // we have to close the dialog first 
+  // to be able to check the number of rows.
+  await dialog.getByRole("button", { name: "Apply changes" }).click()
+  // still 7 items, backspace did not delete any
+  await expect(page.getByRole("row")).toHaveCount(17)
 })

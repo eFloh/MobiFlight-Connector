@@ -1,6 +1,7 @@
 ﻿using MobiFlight.Base;
 using System;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
@@ -42,60 +43,68 @@ namespace MobiFlight.SimConnectMSFS
         {
             Log.Instance.log($"Attempting to extract community folder path from {UserCfg}", LogSeverity.Debug);
 
-            string CommunityFolder = null;
-            string line;
-            string InstalledPackagesPath = "";
-            StreamReader file;
+            string installedPackagesPath;
 
             try
             {
-                file = new StreamReader(UserCfg);
+                installedPackagesPath = ReadInstalledPackagesPath(UserCfg);
             }
-            catch (Exception ex) {
-                Log.Instance.log($"Unable to open UserCfg.opt at {UserCfg}: {ex.Message}", LogSeverity.Error);
-                return CommunityFolder;
-            }
-
-            while ((line = file.ReadLine()) != null)
+            catch (Exception ex)
             {
-                // Issue #2061: The space at the end is intentional, to ensure it only matches the whole string InstalledPackagesPath
-                // and not the InstalledPackagesPathNextBoot property added in MSFS2024 SU2.
-                if (line.Contains("InstalledPackagesPath "))
-                {
-                    InstalledPackagesPath = line;
-                    break;
-                }
+                Log.Instance.log($"Unable to read UserCfg.opt at {UserCfg}: {ex.Message}", LogSeverity.Error);
+                return null;
             }
 
-            if (InstalledPackagesPath == "")
-                return CommunityFolder;
-
-            InstalledPackagesPath = InstalledPackagesPath.Substring(23);
-            char[] charsToTrim = { '"' };
-
-            InstalledPackagesPath = InstalledPackagesPath.TrimEnd(charsToTrim);
+            if (string.IsNullOrEmpty(installedPackagesPath))
+                return null;
 
             try
             {
-                string targetPath = Path.Combine(Path.Combine(InstalledPackagesPath, @"Community"));
+                string targetPath = Path.Combine(installedPackagesPath, "Community");
 
                 Log.Instance.log($"Detected community folder path from UserCfg.opt: {targetPath}", LogSeverity.Debug);
 
                 if (Directory.Exists(targetPath))
                 {
-                    CommunityFolder = targetPath;
+                    return targetPath;
                 }
             }
             catch (Exception ex)
             {
-                Log.Instance.log($"Error while trying to build community folder path using \"{InstalledPackagesPath}\": {ex.Message}", LogSeverity.Error);
-            }
-            finally
-            {
-                file.Close();
+                Log.Instance.log($"Error while trying to build community folder path using \"{installedPackagesPath}\": {ex.Message}", LogSeverity.Error);
             }
 
-            return CommunityFolder;
+            return null;
+        }
+
+        /// <summary>
+        /// Reads the value of the InstalledPackagesPath entry from a UserCfg.opt file.
+        /// </summary>
+        /// <returns>The path without surrounding quotes, or null if the entry is missing or empty.</returns>
+        internal static string ReadInstalledPackagesPath(string userCfgPath)
+        {
+            const string key = "InstalledPackagesPath";
+
+            using (var reader = new StreamReader(userCfgPath))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    var trimmedLine = line.TrimStart();
+
+                    // Issue #2061: The key must be followed by whitespace, to ensure it only matches the whole key
+                    // and not the InstalledPackagesPathNextBoot property added in MSFS2024 SU2.
+                    if (!trimmedLine.StartsWith(key, StringComparison.Ordinal)
+                        || trimmedLine.Length == key.Length
+                        || !char.IsWhiteSpace(trimmedLine[key.Length]))
+                        continue;
+
+                    var value = trimmedLine.Substring(key.Length).Trim().Trim('"');
+                    return value == "" ? null : value;
+                }
+            }
+
+            return null;
         }
 
         public bool AutoDetectCommunityFolder()
@@ -388,7 +397,13 @@ namespace MobiFlight.SimConnectMSFS
                    System.IO.File.Exists(Path.Combine(WasmEventsHubHopFolder, WasmEventsXplaneHubHopFileName));
         }
 
-        private static async Task<bool> DownloadSingleFile(Uri uri, string fileName, string targetPath)
+        // Issue 3581: request compressed responses, HubHop presets shrink from ~18 MB to ~3 MB with gzip.
+        private static readonly HttpClient DownloadHttpClient = new(new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All
+        });
+
+        internal static async Task<bool> DownloadSingleFile(Uri uri, string fileName, string targetPath)
         {
             var targetFilePath = Path.Combine(targetPath, fileName);
 
@@ -399,12 +414,11 @@ namespace MobiFlight.SimConnectMSFS
             {
                 try
                 {
-                    using (var httpClient = new HttpClient())
                     using (var memoryStream = new MemoryStream())
                     using (var targetFileStream = File.OpenWrite(targetFilePath))
                     {
                         // download the contents and buffer it in a MemoryStream
-                        var stream = await httpClient.GetStreamAsync(uri);
+                        using var stream = await DownloadHttpClient.GetStreamAsync(uri);
                         await stream.CopyToAsync(memoryStream);
                         memoryStream.Seek(0, SeekOrigin.Begin);
 
@@ -429,7 +443,7 @@ namespace MobiFlight.SimConnectMSFS
                 }
 
                 if (attempt < maxAttempts)
-                    await Task.Delay(2000);
+                    await Task.Delay(2000).ConfigureAwait(false);
             }
 
             return false;

@@ -1,4 +1,4 @@
-﻿using MobiFlight.UI;
+using MobiFlight.UI;
 
 namespace MobiFlight.BrowserMessages.Incoming.Handler
 {
@@ -33,6 +33,9 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
 
                     _mainForm.LoadConfig(filePath);
                     break;
+                case CommandMainMenuAction.file_reload:
+                    _mainForm.ReloadProjectFromDisk();
+                    break;
                 case CommandMainMenuAction.project_edit:
                     _mainForm.updateProjectSettings(message.Options.Project);
                     break;
@@ -53,6 +56,10 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                     _mainForm.copyLogsToClipboardToolStripMenuItem_Click(null, null);
                     break;
 
+                case CommandMainMenuAction.extras_serials:
+                    _mainForm.ShowControllersSettingsDialog();
+                    break;
+
                 case CommandMainMenuAction.extras_settings:
                     _mainForm.settingsToolStripMenuItem_Click(null, null);
                     break;
@@ -68,6 +75,9 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
 
                 case CommandMainMenuAction.view_zoom_reset:
                     _mainForm.ZoomReset();
+                    break;
+                case CommandMainMenuAction.view_log_toggle:
+                    _mainForm.ToggleLog();
                     break;
 
                 // Help Menu Actions
@@ -92,7 +102,7 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
                     break;
 
                 case CommandMainMenuAction.help_about:
-                    _mainForm.AboutToolStripMenuItem_Click(null, null);
+                    // Handled natively in frontend /about modal route
                     break;
 
                 case CommandMainMenuAction.help_releasenotes:
@@ -112,4 +122,3 @@ namespace MobiFlight.BrowserMessages.Incoming.Handler
         }
     }
 }
-

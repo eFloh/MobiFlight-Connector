@@ -64,7 +64,7 @@ namespace MobiFlight.Modifier
             // clone the get/set properties
             Clone.Active = Active;
 
-            // clone the Vlaues
+            // clone the Values
             foreach (double Key in Values.Keys)
             {
                 Clone.Add(Key, Values[Key]);
@@ -95,6 +95,8 @@ namespace MobiFlight.Modifier
 
         public override ConnectorValue Apply(ConnectorValue connectorValue, List<ConfigRefValue> configRefs)
         {
+            if (!Active) return connectorValue;
+
             ConnectorValue result = connectorValue.Clone() as ConnectorValue;
 
             if (Count == 0) return result;
@@ -103,7 +105,7 @@ namespace MobiFlight.Modifier
             {
                 case FSUIPCOffsetType.Float:
                 case FSUIPCOffsetType.Integer:
-                    result.Float64 = Math.Round(Value(connectorValue.Float64));
+                    result.Float64 = CalculateInterpolatedValue(connectorValue.Float64);
                     break;
 
                 case FSUIPCOffsetType.String:
@@ -117,15 +119,16 @@ namespace MobiFlight.Modifier
         public string Apply(string strValue)
         {
             string result = strValue;
-            if (Count > 0)
+
+            if (Count > 0 && float.TryParse(strValue, out float value))
             {
-                result = Math.Round(Value(float.Parse(strValue)), 0).ToString();
+                result = CalculateInterpolatedValue(value).ToString();
             }
 
             return result;
         }
 
-        public double Value(double x)
+        public double CalculateInterpolatedValue(double x)
         {
             double first = Values.Keys.First();
             if (x <= first) return Values[first];
@@ -199,16 +202,6 @@ namespace MobiFlight.Modifier
         {
             return $"Interpolation: {Values.Count} values with Min {Min} and Max {Max}";
         }
-
-        public Tuple<double, double> NextItem()
-        {
-            var secondLastKey = Values.Keys.ElementAt(Values.Keys.Count - 2);
-            var lastKey = Values.Keys.ElementAt(Values.Keys.Count - 1);
-            var secondLastValue = Values[secondLastKey];
-            var lastValue = Values[lastKey];
-
-            return new Tuple<double, double>(lastKey-secondLastKey+lastKey, lastValue-secondLastValue+lastValue);
-        }
     }
 
     [Serializable]
@@ -223,10 +216,6 @@ namespace MobiFlight.Modifier
         }
 
         public XvalueAlreadyExistsException(string message, Exception innerException) : base(message, innerException)
-        {
-        }
-
-        protected XvalueAlreadyExistsException(SerializationInfo info, StreamingContext context) : base(info, context)
         {
         }
     }

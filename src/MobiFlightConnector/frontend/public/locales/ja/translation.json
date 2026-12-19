@@ -1,0 +1,547 @@
+{
+  "General": {
+    "Action": {
+      "OpenMenu": "メニューを開く"
+    },
+    "Overlay": {
+      "OpeningWizard": "ウィザードを開いています...",
+      "SavingChanges": "プロジェクトを保存しています..."
+    },
+    "HubHopUpdate": {
+      "Error": "HubHop のアップデートに失敗しました。後でもう一度お試しください。",
+      "Success": "HubHop のアップデートが正常に完了しました！",
+      "Title": "HubHop のアップデートがあります",
+      "Description": "HubHop データベースは {{days}} 日以上前のものです。今すぐ更新しますか？",
+      "Title.Downloading": "HubHop のアップデートを実行しています..."
+    },
+    "Error": {
+      "FallbackTitle": "おっと... 問題が発生したようです。",
+      "Unknown": "不明なエラーが発生しました。"
+    },
+    "ComboBox": {
+      "NoOptions": "オプションがありません。",
+      "Placeholder": "選択...",
+      "SearchPlaceholder": "検索..."
+    },
+    "Copy": "コピー",
+    "Paste": "ペースト",
+    "NewFeature": "新規",
+    "Close": "閉じる",
+    "FacetedFilter": {
+      "Selected": "{{items}} 件選択中",
+      "Clear": "フィルターを解除",
+      "NoResultsFound": "結果が見つかりません。"
+    }
+  },
+  "MainMenu": {
+    "File": {
+      "Label": "ファイル",
+      "New": "新規",
+      "Open": "開く...",
+      "Save": "保存",
+      "SaveAs": "名前を付けて保存...",
+      "RecentProjects": "最近のプロジェクト",
+      "RecentProjects.None": "プロジェクトがありません",
+      "Exit": "終了"
+    },
+    "Edit": {
+      "Label": "編集",
+      "Undo": "元に戻す"
+    },
+    "View": {
+      "Label": "表示",
+      "Zoom": {
+        "Reset": "ズームをリセット",
+        "In": "拡大",
+        "Out": "縮小",
+        "Shortcut": {
+          "Reset": "Ctrl+0",
+          "In": "Ctrl++",
+          "Out": "Ctrl+-"
+        }
+      },
+      "Log": {
+        "Show": "ログパネルを表示",
+        "Hide": "ログパネルを非表示"
+      }
+    },
+    "Extras": {
+      "Label": "その他",
+      "HubHop.DownloadLatestPresets": "最新のプリセットをダウンロード",
+      "MSFS.ReinstallWASMModule": "WASM モジュールを再インストール",
+      "CopyLogs": "ログをクリップボードにコピー",
+      "ControllerBindings": "コントローラーバインド",
+      "ManageControllers": "コントローラーを管理",
+      "Settings": "設定"
+    },
+    "Help": {
+      "Label": "ヘルプ",
+      "Documentation": "ドキュメント",
+      "CheckForUpdates": "アップデートを確認",
+      "VisitDiscord": "Discord サーバー",
+      "VisitHubHop": "HubHop ウェブサイト",
+      "VisitYouTube": "YouTube チャンネル",
+      "About": "このアプリについて",
+      "ReleaseNotes": "リリースノート"
+    }
+  },
+  "Types": {
+    "Output": "出力",
+    "LedModule": "7 セグメントディスプレイ",
+    "Stepper": "ステッパー",
+    "Servo": "サーボ",
+    "LcdDisplay": "LCD ディスプレイ",
+    "ShiftRegister": "出力シフトレジスタ",
+    "CustomDevice": "カスタムデバイス",
+    "InputShiftRegister": "入力シフトレジスタ",
+    "Button": "ボタン",
+    "Encoder": "エンコーダー",
+    "AnalogInput": "アナログ入力",
+    "-": "未設定",
+    "OutputConfigItem": "出力設定",
+    "InputConfigItem": "入力設定",
+    "InputAction": "入力アクション"
+  },
+  "Project": {
+    "Label": "プロジェクト",
+    "File.Action": {
+      "Add": "プロファイルを追加",
+      "New": "新しいプロファイルを追加",
+      "Label": "新しいプロファイル",
+      "Merge": "既存のプロジェクトから",
+      "Rename": "名前を変更",
+      "Remove": "削除",
+      "Export": "エクスポート"
+    },
+    "Toolbar": {
+      "Save": {
+        "HasChanges": "変更を保存",
+        "NoChanges": "保存する変更はありません",
+        "Success": "正常に保存しました"
+      },
+      "Settings": "設定"
+    },
+    "Execution": {
+      "AutoRun": {
+        "Label": "自動",
+        "Enable": "自動実行を有効化",
+        "Disable": "自動実行を無効化"
+      },
+      "Run": {
+        "Label": "実行",
+        "Stop": "停止",
+        "Start": "実行モードを開始してすべての設定を処理",
+        "StopMode": "実行モードを停止",
+        "BlockedByTest": "テストモードが実行中です。先に停止してください。"
+      },
+      "Test": {
+        "Label": "テスト",
+        "Stop": "停止",
+        "Start": "テストモードを開始してすべての設定をテスト",
+        "StopMode": "テストモードの実行を停止",
+        "BlockedByRun": "実行モードが実行中です。先に停止してください。"
+      }
+    },
+    "Tabs": {
+      "ScrollLeft": "左へスクロール",
+      "ScrollRight": "右へスクロール"
+    },
+    "Simulator": {
+      "msfs": "Microsoft Flight Simulator",
+      "xplane": "X-Plane",
+      "p3d": "Prepar3D",
+      "fsx": "FSX / FS2004",
+      "prosim": "ProSim",
+      "none": "シミュレーターがありません"
+    },
+    "BindingStatus": {
+      "Match": "コントローラーが接続されています",
+      "AutoBind": "自動接続されたコントローラー",
+      "Missing": "コントローラーが見つかりません",
+      "RequiresManualBind": "手動接続が必要です"
+    },
+    "Card": {
+      "Main": {
+        "Title": "マイプロジェクト",
+        "Description": "自分のプロジェクトへすばやくアクセスします。",
+        "AllProjects": "すべてのプロジェクト",
+        "CurrentProject": "現在のプロジェクト",
+        "NoActiveProject": "現在読み込まれているプロジェクトはありません。",
+        "CreateFirstProject": "最初のプロジェクトを作成して始めてみましょう！",
+        "BindingIssuesTooltip": "クリックしてコントローラー接続の問題を表示"
+      },
+      "Filter": {
+        "Search": {
+          "Placeholder": "プロジェクトをフィルター..."
+        }
+      },
+      "NoActiveProjectHint": "右側の最近のプロジェクトを開くか、新しいプロジェクトを作成して始めてください。"
+    },
+    "Form": {
+      "Title": {
+        "New": "新しいプロジェクトを作成",
+        "Edit": "プロジェクトを編集"
+      },
+      "Description": "名前、シミュレーター、航空機などのプロジェクト設定を構成します。",
+      "Name": {
+        "Label": "プロジェクト名",
+        "Placeholder": "例: Boeing 737 Home Cockpit",
+        "Error": {
+          "Required": "プロジェクト名を入力してください。必須項目です。"
+        }
+      },
+      "Simulator": {
+        "Label": "フライトシミュレーター",
+        "HelpText": "このプロジェクトの主なシミュレーターを選択してください。",
+        "UseFsuipc": "FSUIPC - PMDG などのアドオンで使われることがある代替のレガシーインターフェース",
+        "UseProSim": "ProSim - ProSim 機体用インターフェース",
+        "Feature": "追加機能"
+      },
+      "Aircraft": {
+        "Label": "航空機",
+        "HelpText": "このプロジェクトの航空機を選択してください。",
+        "Description": "このプロジェクトで有効にする航空機を 1 つ以上選択してください。プリセットは選択した航空機に限定されます。",
+        "Dialog": {
+          "Title": "航空機設定",
+          "Description": "このプロジェクトで有効にする航空機を 1 つ以上選択してください。",
+          "SelectedAircraft": {
+            "Title": "選択中の航空機",
+            "Count": "{{count}} 件選択中",
+            "None": "航空機が選択されていません。フィルターは適用されず、すべてのプリセットを利用できます。"
+          },
+          "AvailableAircraft": {
+            "Title": "利用可能な航空機",
+            "Count": "{{count}} 件利用可能",
+            "None": "利用可能な航空機はありません。"
+          },
+          "SearchPlaceholder": "航空機を検索...",
+          "NoAircraftFound": "追加の航空機はありません。"
+        },
+        "EditList": "航空機リストを編集",
+        "NotSupported": "このシミュレーターでは航空機選択はサポートされていません。"
+      },
+      "Buttons": {
+        "Create": "プロジェクトを作成",
+        "Update": "プロジェクトを更新"
+      }
+    }
+  },
+  "ConfigList": {
+    "Toolbar": {
+      "Search": {
+        "Placeholder": "項目をフィルター..."
+      },
+      "Filter": {
+        "ConfigType": "設定タイプ",
+        "Device": "コントローラー",
+        "Type": "デバイス",
+        "Name": "名前"
+      },
+      "NotSet": "未設定",
+      "Reset": "フィルターをリセット",
+      "SelectedRows": {
+        "Commands": {
+          "Label": "{{count}} 行選択中",
+          "Delete": "選択項目を削除",
+          "Toggle": "選択項目を切り替え",
+          "Clear": "選択を解除"
+        }
+      }
+    },
+    "Header": {
+      "Active": "有効",
+      "Name": "名前 / 説明",
+      "Device": "コントローラー",
+      "Component": "デバイス",
+      "Status": "状態",
+      "RawValue": "生値",
+      "FinalValue": "最終値",
+      "Actions": "アクション"
+    },
+    "Cell": {
+      "Waiting": "待機中",
+      "Controller": {
+        "openInSettings": "コントローラー設定を開く",
+        "not set": "この設定で使用されているコントローラーはありません。"
+      },
+      "Device": {
+        "not set": "この設定で使用されているデバイスはありません。"
+      }
+    },
+    "Table": {
+      "NoResultsFound": "これは新しい設定です。項目を追加してください。",
+      "DropHereToAdd": "新しい項目を追加するには、ここにドロップしてください。",
+      "NoResultsMatchingFilter": "フィルターに一致する結果はありません。",
+      "Drag": {
+        "MovingItems": "項目を移動中"
+      }
+    },
+    "Actions": {
+      "OutputConfigItem": {
+        "Add": "出力設定を追加",
+        "DefaultName": "新しい出力設定"
+      },
+      "InputConfigItem": {
+        "Add": "入力設定を追加",
+        "DefaultName": "新しい入力設定"
+      }
+    },
+    "Status": {
+      "Precondition": {
+        "normal": "正常",
+        "not satisfied": "前提条件が満たされていません。",
+        "Error": "前提条件の評価中にエラーが発生しました。詳細はログを確認してください。"
+      },
+      "Source": {
+        "available": "ソースを利用できます。",
+        "SIMCONNECT_NOT_AVAILABLE": "この設定は SimConnect を使用していますが、接続がありません。",
+        "FSUIPC_NOT_AVAILABLE": "この設定は FSUIPC を使用していますが、接続がありません。",
+        "XPLANE_NOT_AVAILABLE": "この設定は X-Plane を使用していますが、接続がありません。",
+        "PROSIM_NOT_AVAILABLE": "この設定は ProSim を使用していますが、接続がありません。",
+        "ReadError": "読み取り中にエラーが発生しました。詳細はログを確認してください。"
+      },
+      "Modifier": {
+        "Error": "エラーのある修飾子が適用されています。",
+        "OK": "修飾子が適用されています。"
+      },
+      "Device": {
+        "NotConnected": "この設定で使用されているデバイスは接続されていません。",
+        "Connected": "この設定で使用されているデバイスは接続されています。"
+      },
+      "Test": {
+        "Executing": "この設定は現在テスト中です。",
+        "NotExecuting": "この設定は現在テストされていません。"
+      },
+      "ConfigRef": {
+        "Missing": "参照されている設定の一部が見つかりません。",
+        "OK": "すべての参照を利用できます。"
+      }
+    },
+    "Notification": {
+      "NewConfigNotVisible": {
+        "Message": "新しい設定が作成されましたが、表示されていません。",
+        "Description": "現在のフィルター設定に一致しないため、この設定は一覧に表示されていません。",
+        "Action": "フィルターをリセット"
+      }
+    },
+    "History": {
+      "Item": {
+        "Added": "追加",
+        "Duplicated": "複製",
+        "Deleted": "削除",
+        "Renamed": "名前変更",
+        "Edited": "編集",
+        "Toggled": "有効・無効の切り替え",
+        "Moved": "移動"
+      },
+      "Profile": {
+        "Added": "プロファイル追加",
+        "Rename": "プロファイル名変更",
+        "Deleted": "プロファイル削除",
+        "Merged": "プロファイル統合",
+        "Moved": "プロファイル移動"
+      }
+    }
+  },
+  "Notifications": {
+    "ControllerAutoBindSuccessful": {
+      "Title": "良いお知らせです！",
+      "Description": "プロジェクトが ‘{{controllerName}}’ で動作するように更新されました。今すぐやってみましょう！"
+    },
+    "ControllerManualBindRequired": {
+      "Title": "入力が必要です！",
+      "Description": "このプロファイルで使用されている {{controllerName}} は、プロジェクトを正しく動作させるために手動が必要です。",
+      "Action": "コントローラーを接続"
+    },
+    "SimConnectionLost": {
+      "Title": "接続が失われました",
+      "Description": "{{simType}} との接続が失われました。"
+    },
+    "SimStopped": {
+      "Title": "フライトシミュレーターが終了しました",
+      "Description": "フライトシミュレーターが終了しました。設定の実行は停止されました。設定の実行を再開するには、フライトシミュレーターを再起動してください。"
+    },
+    "TestModeException": {
+      "Title": "テストモードエラー",
+      "Description": "{{errorMessage}}"
+    },
+    "ProjectFileLoadError": {
+      "Title": "プロジェクトを読み込めませんでした",
+      "Description": "{{fileName}} の読み込み中にエラーが発生しました - {{errorMessage}}"
+    },
+    "ConfigListUndoFailed": {
+      "Title": "復元失敗",
+      "Description": "操作「{{action}}」を元に戻せませんでした。履歴は保持されています。詳しくはログを確認してください。",
+      "UnknownAction": "不明な操作"
+    }
+  },
+  "Startup": {
+    "Starting": "MobiFlight を起動しています...",
+    "CheckingFirmwareUpdates": "ファームウェア更新を確認しています...",
+    "ScanningControllers": "接続されているコントローラーをスキャンしています...",
+    "LoadingLastConfig": "最後の設定を読み込んでいます...",
+    "Finished": "完了しました。",
+    "Test": {
+      "Loading": "読み込み中..."
+    },
+    "GoldSponsors": {
+      "Description": "こちらの<gold>ゴールドスポンサー様</gold>のご支援のおかげで、開発が順調に進んでおります。",
+      "LogoAlt": "{{sponsorName}} ロゴ",
+      "OpenSponsorLink": "{{sponsorName}} ウェブサイトを開く"
+    }
+  },
+  "Feed": {
+    "Title": "コミュニティフィード",
+    "Description": "MobiFlight コミュニティからのニュースと更新情報です。",
+    "NoPosts": "投稿がありません。",
+    "Filter": {
+      "all": "すべて",
+      "shop": "ショップ",
+      "events": "イベント",
+      "community": "コミュニティ"
+    }
+  },
+  "Dialog": {
+    "General": {
+      "GoBack": "戻る",
+      "Cancel": "キャンセル",
+      "Close": "閉じる",
+      "Save": "保存",
+      "Done": "完了",
+      "SaveChanges": "変更を保存",
+      "ApplyChanges": "変更を適用",
+      "DiscardChanges": "変更を削除",
+      "ResetFilters": "フィルターリセット",
+      "PendingChangesMessage": "保留中の変更があります。先に適用するか、保存せずにこの会話を閉じるにはキャンセルをクリックしてください。"
+    },
+    "ControllerBinding": {
+      "Title": "コントローラー接続",
+      "Description": "このプロジェクトで使用されているコントローラーを、コンピューターに接続されている物理コントローラーに接続します。",
+      "Filter": {
+        "all": "すべて",
+        "manual": "手動接続",
+        "autobind": "自動接続",
+        "missing": "未接続",
+        "match": "一致"
+      },
+      "ControllersInProject": "プロジェクトで使用中のコントローラー {{count}} 件",
+      "ConnectedControllers": "PC に接続されているコントローラー {{count}} 件",
+      "AllSet": "すべて設定済みです！プロジェクトは完全に構成されています。",
+      "SelectController": "コントローラーを選択",
+      "SearchController": "コントローラーを検索...",
+      "NoControllerFound": "コントローラーが見つかりません。"
+    },
+    "History": {
+      "Undo": "戻す",
+      "Title": "履歴",
+      "Original": "元設定",
+      "ConfigurationChanged": "設定変更",
+      "Oldest": "最古の状態",
+      "Current": "現在の状態",
+      "NameChanged": "名前変更",
+      "TriggerChanged": "トリガー変更",
+      "Precondition": {
+        "Added": "追加",
+        "Removed": "削除",
+        "Changed": "変更",
+        "Enabled": "有効化",
+        "Disabled": "無効化"
+      },
+      "Modifier": {
+        "Added": "追加",
+        "Removed": "削除",
+        "Enabled": "有効化",
+        "Disabled": "無効化",
+        "ExpressionChanged": "式変更",
+        "Changed": "変更"
+      },
+      "Reference": {
+        "Added": "追加",
+        "Removed": "削除",
+        "Enabled": "有効化",
+        "Disabled": "無効化",
+        "Changed": "変更"
+      },
+      "Action": {
+        "TypeChanged": "アクション種類変更",
+        "Changed": "アクション変更"
+      }
+    },
+    "UnsavedChanges": {
+      "Title": "変更事項を削除しますか?",
+      "Description": "適用されてない変更があります。本当に削除しますか?",
+      "KeepEditing": "編集を続く"
+    }
+  },
+  "Auth": {
+    "User": {
+      "SignIn": "ログイン",
+      "SignOut": "ログアウト",
+      "Profile": "メンバープロフィール",
+      "ProfileFeatureComingSoon": "近日提供予定"
+    },
+    "Redirect": {
+      "SignIn": "ログインへリダイレクトしています...",
+      "SignOut": "ログアウトへリダイレクトしています...",
+      "CompletingFlow": "処理を完了しています...",
+      "FlowSuccessful": "成功しました！"
+    },
+    "Notification": {
+      "Error": {
+        "Title": "認証エラー",
+        "Description": "認証中にエラーが発生しました。",
+        "ActionCopyToClipboard": "メッセージをコピー"
+      }
+    }
+  },
+  "Membership": {
+    "Club": "MobiFlight Club",
+    "Status": {
+      "Member": "Club メンバー",
+      "Basic": "ベーシックアカウント"
+    },
+    "Action": {
+      "Upgrade": "アップグレード"
+    }
+  },
+  "LogPanel": {
+    "Title": "ログ",
+    "Empty": "ログエントリを待機中",
+    "Filter": {
+      "Placeholder": "ログエントリをフィルター...",
+      "NoResults": "フィルターに一致するエントリはありません。",
+      "Clear": "フィルターを解除"
+    },
+    "Resume": "スクロールを再開",
+    "Pause": "スクロールを一時停止",
+    "Close": "ログパネルを閉じる"
+  },
+  "About": {
+    "Tabs": {
+      "About": "情報",
+      "Licenses": "ライセンス"
+    },
+    "Contact": {
+      "Title": "お問い合わせ",
+      "Discord": {
+        "Title": "Discord",
+        "Description": "コミュニティサーバーに参加"
+      },
+      "Email": {
+        "Title": "メール",
+        "Description": "info@mobiflight.com"
+      }
+    },
+    "Ecosystem": {
+      "Title": "MobiFlight エコシステム"
+    },
+    "Licenses": {
+      "Title": "ライブラリと依存関係",
+      "Description": "MobiFlight Connector で使用されているライブラリ - 作成者に感謝いたします！"
+    },
+    "Credits": {
+      "Font": "\"BoeingCDULarge font\" by Gijs de Rooij",
+      "ThankYou": "ありがとう！"
+    }
+  }
+}

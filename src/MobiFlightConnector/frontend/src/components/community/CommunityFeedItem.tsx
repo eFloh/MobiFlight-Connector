@@ -1,6 +1,6 @@
 import { CommunityPost } from "@/types/feed"
 import { Button } from "@/components/ui/button"
-import useMessageExchange from "@/lib/hooks/useMessageExchange"
+import useOpenUrl from "@/lib/hooks/useOpenUrl"
 import { cn } from "@/lib/utils"
 import Markdown, { Components } from "react-markdown"
 
@@ -10,19 +10,18 @@ export type CommunityFeedItemProps = {
 
 const CommunityFeedItem = (props: CommunityFeedItemProps) => {
   const post = props.post
-  const { publish } = useMessageExchange()
-
-  const openUrl = (url: string) => {
-    publish({
-      key: "CommandOpenLinkInBrowser",
-      payload: { url: url },
-    })
-  }
+  const openUrl = useOpenUrl()
 
   const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault()
     const url = (e.currentTarget as HTMLAnchorElement).href
     openUrl(url)
+  }
+
+  const handleActionClick = () => {
+    if (post.action) {
+      openUrl(post.action.url)
+    }
   }
 
   const renderLink: Components["a"] = (props) => {
@@ -41,18 +40,21 @@ const CommunityFeedItem = (props: CommunityFeedItemProps) => {
       className={cn(
         "border-muted 4xl:flex-row flex flex-row justify-between gap-8 border-b xl:flex-col",
       )}
-
       data-testid="community-feed-item"
     >
       {post.media && post.media.type === "image" && (
         <div
           className={cn(
-            "bg-background flex max-h-48 min-h-48 w-full items-center justify-center overflow-hidden rounded-lg border shadow-md sm:w-1/2 md:w-1/3 xl:w-full",
+            "bg-background flex w-full items-center justify-center overflow-hidden rounded-lg border shadow-md sm:w-1/2 md:w-1/3 xl:w-full",
+            post.action && "cursor-pointer",
             post.media.className || "",
           )}
+          // The thumbnail is an additional mouse target for the action.
+          // Keyboard and screen reader users use the action button below.
+          onClick={post.action ? handleActionClick : undefined}
         >
           <img
-            className={`max-h-60 w-full object-cover`}
+            className={`h-auto w-full object-contain`}
             src={post.media.src}
             alt={post.media.alt}
           />
@@ -71,7 +73,7 @@ const CommunityFeedItem = (props: CommunityFeedItemProps) => {
         </div>
         {post.action && (
           <div className="">
-            <Button size={"sm"} onClick={() => openUrl(post.action!.url)}>
+            <Button size={"sm"} onClick={handleActionClick}>
               {post.action!.title}
             </Button>
           </div>

@@ -7,11 +7,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { buttonVariants } from "@/components/ui/variants"
-import { publishOnMessageExchange } from "@/lib/hooks/appMessage"
+import messageExchange from "@/lib/messageExchange"
 import { cn } from "@/lib/utils"
 import { ConfigFile } from "@/types"
 import { CommandFileContextMenu } from "@/types/commands"
-import { IconDotsVertical, IconPencil, IconTrash } from "@tabler/icons-react"
+import { useProjectStore } from "@/stores/projectStore"
+import {
+  IconArrowLeft,
+  IconArrowRight,
+  IconDotsVertical,
+  IconFileExport,
+  IconPencil,
+  IconTrash,
+} from "@tabler/icons-react"
 import { VariantProps } from "class-variance-authority"
 import { RefObject } from "react"
 import { useTranslation } from "react-i18next"
@@ -32,7 +40,24 @@ const ProfileTabContextMenu = ({
   inlineEditRef,
 }: ProfileTabContextMenuProps) => {
   const { t } = useTranslation()
-  const { publish } = publishOnMessageExchange()
+  const { publish } = messageExchange
+  const { project, updateActiveIndexAfterMove } =
+    useProjectStore()
+  const profileCount = project?.ConfigFiles?.length ?? 0
+
+  const moveProfile = (direction: "moveLeft" | "moveRight") => {
+    const targetIndex = direction === "moveLeft" ? index - 1 : index + 1
+    publish({
+      key: "CommandFileContextMenu",
+      payload: {
+        action: direction,
+        index: index,
+        file: file,
+      },
+    } as CommandFileContextMenu)
+
+    updateActiveIndexAfterMove(index, targetIndex)
+  }
 
   return (
     <div className="relative">
@@ -49,14 +74,43 @@ const ProfileTabContextMenu = ({
             <IconDotsVertical className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
           <DropdownMenuItem
             onClick={() => {
-              inlineEditRef.current?.startEditing()
+              setTimeout(() => inlineEditRef.current?.startEditing(), 0)
             }}
           >
             <IconPencil />
             {t("Project.File.Action.Rename")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={index === 0}
+            onClick={() => moveProfile("moveLeft")}
+          >
+            <IconArrowLeft />
+            {t("Project.File.Action.MoveLeft")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={index >= profileCount - 1}
+            onClick={() => moveProfile("moveRight")}
+          >
+            <IconArrowRight />
+            {t("Project.File.Action.MoveRight")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              publish({
+                key: "CommandFileContextMenu",
+                payload: {
+                  action: "export",
+                  index: index,
+                  file: file,
+                },
+              } as CommandFileContextMenu)
+            }}
+          >
+            <IconFileExport />
+            {t("Project.File.Action.Export")}
           </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => {
@@ -73,21 +127,6 @@ const ProfileTabContextMenu = ({
             <IconTrash />
             {t("Project.File.Action.Remove")}
           </DropdownMenuItem>
-          {/* <DropdownMenuItem
-              onClick={() => {
-                publish({
-                  key: "CommandFileContextMenu",
-                  payload: {
-                    action: "export",
-                    index: index,
-                    file: file,
-                  },
-                } as CommandFileContextMenu)
-              }}
-            >
-              <IconFileExport />
-              {t("Project.File.Action.Export")}
-            </DropdownMenuItem> */}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

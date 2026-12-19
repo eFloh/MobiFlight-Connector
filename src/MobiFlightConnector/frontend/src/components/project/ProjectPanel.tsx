@@ -6,19 +6,23 @@ import {
   IconChevronRight,
   IconMinusVertical,
 } from "@tabler/icons-react"
-import { publishOnMessageExchange } from "@/lib/hooks/appMessage"
+import messageExchange from "@/lib/messageExchange"
 import { useProjectStore } from "@/stores/projectStore"
+import { useProfileTabDragStore } from "@/stores/profileTabDragStore"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import ExecutionToolbar from "../ExecutionToolbar"
 import ProjectNameLabel from "./ProjectNameLabel"
 import { useConfigItemDragContext } from "@/lib/hooks/useConfigItemDragContext"
-import { useNavigate } from "react-router"
+import { useNavigate, useParams } from "react-router"
 import { useWindowSize } from "@/lib/hooks/useWindowSize"
 import { useOverflowDetector } from "@/lib/hooks/useOverflowDetector"
 import { cn } from "@/lib/utils"
 import ConfirmationDialog from "@/components/ConfirmationDialog"
 import { useErrorFallbackTest } from "@/lib/hooks/useErrorFallbackTest"
+import ConfigWizardDialog from "@/components/wizard/ConfigWizardDialog"
+import { useDragOperation } from "@dnd-kit/react"
+import { getProfileTabShiftX } from "@/lib/dnd/profileTab"
 
 const ProjectPanel = () => {
   const SCROLL_TAB_INTO_VIEW_DELAY_MS = 1500
@@ -32,7 +36,7 @@ const ProjectPanel = () => {
   const overflowRef = useRef<HTMLDivElement | null>(null)
 
   const { t } = useTranslation()
-  const { publish } = publishOnMessageExchange()
+  const { publish } = messageExchange
   const navigate = useNavigate()
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const { width, height } = useWindowSize()
@@ -50,6 +54,7 @@ const ProjectPanel = () => {
   } = useProjectStore()
 
   const configFiles = project?.ConfigFiles ?? []
+  const { configId } = useParams() as { configId?: string }
 
   useEffect(() => {
     if (project === null) return
@@ -70,7 +75,7 @@ const ProjectPanel = () => {
   )
 
   useEffect(() => {
-    publishOnMessageExchange().publish({
+    messageExchange.publish({
       key: "CommandActiveConfigFile",
       payload: {
         index: activeConfigFileIndex,
@@ -145,7 +150,7 @@ const ProjectPanel = () => {
   }, [width, height, scrollActiveProfileTabIntoViewWithDelay])
 
   const addConfigFile = () => {
-    publishOnMessageExchange().publish({
+    messageExchange.publish({
       key: "CommandAddConfigFile",
       payload: {
         type: "create",
@@ -157,7 +162,7 @@ const ProjectPanel = () => {
   }
 
   const mergeConfigFile = () => {
-    publish({
+    messageExchange.publish({
       key: "CommandAddConfigFile",
       payload: {
         type: "merge",
@@ -168,18 +173,17 @@ const ProjectPanel = () => {
   }
 
   const { dragState } = useConfigItemDragContext()
+  const tabDrag = useProfileTabDragStore((state) => state.tabDrag)
 
-  const saveChanges = () => {
-    // Implement save logic here
-    setIsDialogOpen(false)
-    publish({
-      key: "CommandMainMenu",
-      payload: {
-        action: "file.save",
-      },
-    })
-    navigate("/home")
-  }
+  // Other tabs move aside while a tab is dragged
+  const { target: dragTarget } = useDragOperation()
+  const isTabDragActive = tabDrag !== null
+  const draggedTabIndex = tabDrag?.index ?? -1
+  const overTabIndex: number =
+    isTabDragActive && dragTarget?.data?.type === "tab"
+      ? (dragTarget.data.index ?? -1)
+      : -1
+  const draggedTabWidth = tabDrag?.width ?? 0
 
   const discardChanges = () => {
     // Implement discard logic here
@@ -209,25 +213,11 @@ const ProjectPanel = () => {
     navigate("/home")
   }
 
-  // Hover timer ref
-  const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const activeProfileTabRef = useRef<HTMLDivElement | null>(null)
+  const handleCancel = () => {
+    setIsDialogOpen(false)
+  }
 
-  useEffect(() => {
-    if (
-      dragState?.ui.hoveredTabIndex !== undefined &&
-      dragState?.ui.hoveredTabIndex !== -1
-    ) {
-      hoverTimeoutRef.current = setTimeout(() => {
-        selectActiveFile(dragState?.ui.hoveredTabIndex)
-      }, 600)
-    } else {
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current)
-        hoverTimeoutRef.current = null
-      }
-    }
-  }, [dragState?.ui.hoveredTabIndex, selectActiveFile])
+  const activeProfileTabRef = useRef<HTMLDivElement | null>(null)
 
   // clear timers on unmount
   useEffect(() => {
@@ -235,10 +225,6 @@ const ProjectPanel = () => {
       if (scrollIntoViewTimeoutRef.current) {
         clearTimeout(scrollIntoViewTimeoutRef.current)
         scrollIntoViewTimeoutRef.current = null
-      }
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current)
-        hoverTimeoutRef.current = null
       }
       if (scrollIntervalRef.current) {
         clearInterval(scrollIntervalRef.current)
@@ -322,8 +308,16 @@ const ProjectPanel = () => {
                   }
                   file={file}
                   index={index}
+                  isLast={index === configFiles.length - 1}
                   selectActiveFile={selectActiveFile}
                   resizeCallback={checkOverflow}
+                  shiftX={getProfileTabShiftX(
+                    index,
+                    draggedTabIndex,
+                    overTabIndex,
+                    draggedTabWidth,
+                  )}
+                  isTabDragActive={isTabDragActive}
                 />
               )
             })}
@@ -387,11 +381,11 @@ const ProjectPanel = () => {
       <ConfirmationDialog
         open={isDialogOpen}
         onOpenChange={setIsDialogOpen}
-        saveChanges={saveChanges}
         discardChanges={discardChanges}
+        keepEditing={handleCancel}
       />
+      {configId && <ConfigWizardDialog configId={configId} />}
     </div>
   )
 }
-
 export default ProjectPanel

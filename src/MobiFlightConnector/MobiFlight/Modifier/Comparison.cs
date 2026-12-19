@@ -1,5 +1,4 @@
 ﻿using MobiFlight.Base;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Xml;
@@ -60,7 +59,6 @@ namespace MobiFlight.Modifier
             ElseValue = reader["elseValue"];
         }
 
-
         override public void WriteXml(XmlWriter writer)
         {
             writer.WriteStartElement("comparison");
@@ -87,6 +85,8 @@ namespace MobiFlight.Modifier
         }
         public override ConnectorValue Apply(ConnectorValue connectorValue, List<ConfigRefValue> configRefs)
         {
+            if (!Active) return connectorValue;
+
             var cacheKey = $"{connectorValue}:{Value}:{Operand}:{IfValue}:{ElseValue}";
             if (evaluationCache.TryGetValue(cacheKey, out ConnectorValue cachedResult))
             {
@@ -204,7 +204,7 @@ namespace MobiFlight.Modifier
                     break;
             }
 
-            result = result.Replace("$", value.ToString());
+            result = result?.Replace("$", value.ToString() ?? string.Empty);
 
             return result;
         }

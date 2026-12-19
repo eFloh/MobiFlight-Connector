@@ -1,3 +1,5 @@
+import Settings from "./settings"
+
 // FrontendMessages are messages
 // that are sent from the frontend to the backend
 export type CommandMessageKey =
@@ -16,6 +18,14 @@ export type CommandMessageKey =
   | "CommandControllerBindingsUpdate"
   | "CommandUserAuthentication"
   | "CommandFrontendState"
+  | "CommandScanForInput"
+  | "CommandRefreshPresets"
+  | "CommandShutdown"
+  | "CommandUpdateSettings"
+  | "CommandUpdateControllerSettings"
+  | "CommandUndoConfigList"
+  | "CommandStepperCalibration"
+  | "CommandLcdDisplayPreview"
 
 export type CommandMessage =
   | CommandConfigContextMenu
@@ -33,6 +43,14 @@ export type CommandMessage =
   | CommandControllerBindingsUpdate
   | CommandUserAuthentication
   | CommandFrontendState
+  | CommandScanForInput
+  | CommandRefreshPresets
+  | CommandShutdown
+  | CommandUpdateSettings
+  | CommandUpdateControllerSettings
+  | CommandUndoConfigList
+  | CommandStepperCalibration
+  | CommandLcdDisplayPreview
 
 export interface CommandMessageBase {
   key: CommandMessageKey
@@ -44,7 +62,7 @@ export interface CommandMessageBase {
 export interface CommandConfigContextMenu extends CommandMessageBase {
   key: "CommandConfigContextMenu"
   payload: {
-    action: "edit" | "delete" | "duplicate" | "test" | "settings" | "toggle"
+    action: "delete" | "duplicate" | "test" | "settings" | "testStart" | "testStop"
     item: IConfigItem
   }
 }
@@ -67,6 +85,7 @@ export interface CommandUpdateConfigItem extends CommandMessageBase {
   key: "CommandUpdateConfigItem"
   payload: {
     item: IConfigItem
+    change?: "rename" | "toggle"
   }
 }
 
@@ -78,6 +97,9 @@ export interface CommandAddConfigItem extends CommandMessageBase {
   payload: {
     name: string
     type: ConfigItemType
+    // GUID of the config the new config is inserted after,
+    // it is added at the end of the list if not set
+    insertAfterGuid?: string
   }
 }
 
@@ -114,9 +136,18 @@ export interface CommandAddConfigFile extends CommandMessageBase {
 export interface CommandFileContextMenu extends CommandMessageBase {
   key: "CommandFileContextMenu"
   payload: {
-    action: "rename" | "remove" | "export"
+    action: "rename" | "remove" | "export" | "moveLeft" | "moveRight" | "move"
     index: number
     file: ConfigFile
+    // used by "move"
+    targetIndex?: number
+  }
+}
+
+export interface CommandShutdown extends CommandMessageBase {
+  key: "CommandShutdown"
+  payload: {
+    action: "discardChanges" | "saveChanges"
   }
 }
 
@@ -128,6 +159,7 @@ export type CommandMainMenuPayload = {
     | "file.saveas"
     | "file.exit"
     | "file.recent"
+    | "file.reload"
     | "project.edit"
     | "extras.hubhop.download"
     | "extras.msfs.reinstall"
@@ -137,6 +169,7 @@ export type CommandMainMenuPayload = {
     | "view.zoom.in"
     | "view.zoom.out"
     | "view.zoom.reset"
+    | "view.log.toggle"
     | "help.docs"
     | "help.checkforupdate"
     | "help.discord"
@@ -160,12 +193,7 @@ export interface CommandMainMenu extends CommandMessageBase {
 }
 
 export type CommandProjectToolbarPayload = {
-  action:
-    | "run"
-    | "test"
-    | "stop"
-    | "toggleAutoRun"
-    | "rename"
+  action: "run" | "test" | "stop" | "toggleAutoRun" | "rename"
   value?: string
 }
 
@@ -199,7 +227,7 @@ export interface CommandUserAuthentication extends CommandMessageBase {
   key: "CommandUserAuthentication"
   payload: {
     flow: "login" | "logout"
-    state: "started" | "success" | "cancelled" | "error",
+    state: "started" | "success" | "cancelled" | "error"
     url?: string
   }
 }
@@ -210,5 +238,61 @@ export interface CommandFrontendState extends CommandMessageBase {
     route: string
     state: "ready" | "loading" | "error"
     message?: string
+  }
+}
+
+export interface CommandScanForInput extends CommandMessageBase {
+  key: "CommandScanForInput"
+  payload: {
+    isScanning: boolean
+  }
+}
+
+export interface CommandRefreshPresets extends CommandMessageBase {
+  key: "CommandRefreshPresets"
+  payload: {
+    type: "prosim" | "vjoy"
+  }
+}
+
+export interface CommandUpdateSettings extends CommandMessageBase {
+  key: "CommandUpdateSettings"
+  payload: {
+    Settings: Partial<Settings>
+  }
+}
+
+export interface CommandUpdateControllerSettings extends CommandMessageBase {
+  key: "CommandUpdateControllerSettings"
+  payload: {
+    Serial: string
+    Enabled: boolean
+  }
+}
+
+export interface CommandStepperCalibration extends CommandMessageBase {
+  key: "CommandStepperCalibration"
+  payload: {
+    controller: Partial<Controller>
+    stepper: Partial<StepperConfig>
+    action: "move" | "home"
+    steps?: number
+  }
+}
+
+export interface CommandUndoConfigList extends CommandMessageBase {
+  key: "CommandUndoConfigList"
+  payload: {
+    steps?: number
+  }
+}
+
+// CommandLcdDisplayPreview
+// is sent to the backend with the current draft of an LCD config item
+// the backend answers with an LcdDisplayPreview message
+export interface CommandLcdDisplayPreview extends CommandMessageBase {
+  key: "CommandLcdDisplayPreview"
+  payload: {
+    item: IConfigItem
   }
 }

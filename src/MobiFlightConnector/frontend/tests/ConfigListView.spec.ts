@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures"
 import { ConfigFile, IConfigItem, Project } from "../src/types"
+import { OutputConfigItem, RetriggerInputAction } from "../src/types/config"
 
 test.describe("Confirm content and basic functions are working", () => {
   test("Confirm empty list view", async ({ configListPage, page }) => {
@@ -35,14 +36,46 @@ test.describe("Confirm content and basic functions are working", () => {
   })
 
   test("Confirm active toggle is working", async ({ configListPage, page }) => {
+    const backend = configListPage.mobiFlightPage
+
     await configListPage.gotoPage()
-    await configListPage.mobiFlightPage.initWithTestData()
-    await configListPage.setupConfigItemEditConfirmationResponse()
-    const firstRow = page.locator("tbody tr").nth(1)
-    const toggleSwitch = firstRow.getByRole("switch")
+    await backend.initWithTestData()
+    await backend.trackCommand("CommandConfigBulkAction")
+
+    const row = page.locator("tbody tr").nth(1)
+    const toggleSwitch = row.getByRole("switch")
+    const guid = await row.getAttribute("dnd-itemid")
+
+    if (!guid) {
+      throw new Error("ConfigItem GUID not found")
+    }
+
+    await expect(toggleSwitch).toBeChecked()
+
     await toggleSwitch.click()
+
+    await expect
+      .poll(async () => {
+        const commands = await backend.getTrackedCommands()
+        return commands?.length ?? 0
+      })
+      .toBe(1)
+
+    await configListPage.simulateConfigItemActiveState(guid, false)
+
     await expect(toggleSwitch).not.toBeChecked()
+
     await toggleSwitch.click()
+
+    await expect
+      .poll(async () => {
+        const commands = await backend.getTrackedCommands()
+        return commands?.length ?? 0
+      })
+      .toBe(2)
+
+    await configListPage.simulateConfigItemActiveState(guid, true)
+
     await expect(toggleSwitch).toBeChecked()
   })
 
@@ -75,6 +108,7 @@ test.describe("Confirm content and basic functions are working", () => {
       await configListPage.mobiFlightPage.getTrackedCommands()
     const lastCommand = postedCommands!.pop()
     expect(lastCommand.key).toEqual("CommandUpdateConfigItem")
+    expect(lastCommand.payload.change).toEqual("rename")
     expect((lastCommand.payload.item as IConfigItem).Name).toEqual("LED 1245")
 
     // Click on the text span to enter edit mode
@@ -234,6 +268,185 @@ test.describe("Confirm content and basic functions are working", () => {
     await expect(TestIcon).toHaveAttribute("aria-disabled", "true")
     await expect(ConfigRefIcon).toHaveAttribute("aria-disabled", "true")
   })
+
+  test("Confirm add output config is working", async ({
+    configListPage,
+    page,
+  }) => {
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithEmptyData()
+    await configListPage.mobiFlightPage.trackCommand("CommandAddConfigItem")
+
+    const addOutputConfigButton = page.getByRole("button", {
+      name: "Add Output Config",
+    })
+    await addOutputConfigButton.click()
+
+    const postedCommands =
+      await configListPage.mobiFlightPage.getTrackedCommands()
+    const lastCommand = postedCommands!.pop()
+    expect(lastCommand.key).toEqual("CommandAddConfigItem")
+    expect(lastCommand.payload.type).toEqual("OutputConfig")
+    // without a selection the config is added at the end of the list
+    expect(lastCommand.payload.insertAfterGuid).toBeUndefined()
+  })
+
+  test("Confirm add input config is working", async ({
+    configListPage,
+    page,
+  }) => {
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithEmptyData()
+    await configListPage.mobiFlightPage.trackCommand("CommandAddConfigItem")
+
+    const addInputConfigButton = page.getByRole("button", {
+      name: "Add Input Config",
+    })
+    await addInputConfigButton.click()
+
+    const postedCommands =
+      await configListPage.mobiFlightPage.getTrackedCommands()
+    const lastCommand = postedCommands!.pop()
+    expect(lastCommand.key).toEqual("CommandAddConfigItem")
+    expect(lastCommand.payload.type).toEqual("InputConfig")
+    // without a selection the config is added at the end of the list
+    expect(lastCommand.payload.insertAfterGuid).toBeUndefined()
+  })
+
+  test("Confirm add config inserts after the last selected config", async ({
+    configListPage,
+    page,
+  }) => {
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithTestData()
+    await configListPage.mobiFlightPage.trackCommand("CommandAddConfigItem")
+
+    const testProject = await configListPage.mobiFlightPage.getTestProjectData()
+    const configItems = testProject.ConfigFiles[0].ConfigItems
+    const selectionButton = page.getByRole("button", { name: "rows selected" })
+
+    await test.step("Add output config after a single selected config", async () => {
+      await page.getByRole("row").nth(2).click()
+      await expect(selectionButton).toHaveText("1 rows selected")
+      await page.getByRole("button", { name: "Add Output Config" }).click()
+
+      const postedCommands =
+        await configListPage.mobiFlightPage.getTrackedCommands()
+      const lastCommand = postedCommands!.pop()
+      expect(lastCommand.payload.type).toEqual("OutputConfig")
+      expect(lastCommand.payload.insertAfterGuid).toEqual(configItems[1].GUID)
+    })
+
+    await test.step("Add input config after the last of several selected configs", async () => {
+      // the position in the list counts, not the order of selection
+      await page.getByRole("row").nth(3).click()
+      await page.keyboard.down("Shift")
+      await page.getByRole("row").nth(1).click()
+      await page.keyboard.up("Shift")
+      await expect(selectionButton).toHaveText("3 rows selected")
+      await page.getByRole("button", { name: "Add Input Config" }).click()
+
+      const postedCommands =
+        await configListPage.mobiFlightPage.getTrackedCommands()
+      const lastCommand = postedCommands!.pop()
+      expect(lastCommand.payload.type).toEqual("InputConfig")
+      expect(lastCommand.payload.insertAfterGuid).toEqual(configItems[2].GUID)
+    })
+  })
+  test("Duplicated input config item is selected", async ({
+    configListPage,
+    page,
+  }) => {
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithTestData("inputaction")
+
+    const originalRow = configListPage.getConfigItemRow(1)
+    await originalRow.getByRole("button", { name: "Open menu" }).first().click()
+
+    const contextMenu = page.getByTestId("config-item-context-menu")
+    await expect(contextMenu).toBeVisible()
+    await contextMenu.getByRole("menuitem", { name: "Duplicate" }).click()
+
+    // Simulate the backend response after duplicating the item.
+
+    await configListPage.duplicateConfigItem(0, "inputaction")
+    await page.mouse.move(0, 0)
+    await page
+      .getByTestId("configwizard-dialog-footer")
+      .getByRole("button", { name: "Close" })
+      .click()
+    const duplicatedRow = configListPage.getConfigItemRow(2)
+    await expect(duplicatedRow).toHaveAttribute("data-state", "selected")
+  })
+
+  test("Deleting one selected config uses CommandConfigBulkAction", async ({
+    configListPage,
+    page,
+  }) => {
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithTestData()
+
+    await configListPage.mobiFlightPage.trackCommand("CommandConfigBulkAction")
+
+    // Select a single config item.
+    await page.locator("tbody tr").first().click()
+
+    // Delete the selected item.
+    await page.keyboard.press("Delete")
+
+    await expect
+      .poll(async () => {
+        const commands =
+          await configListPage.mobiFlightPage.getTrackedCommands()
+        return commands?.length ?? 0
+      })
+      .toBe(1)
+
+    const commands = await configListPage.mobiFlightPage.getTrackedCommands()
+
+    const command = commands![0]
+
+    expect(command.key).toBe("CommandConfigBulkAction")
+    expect(command.payload.action).toBe("delete")
+    expect(command.payload.items).toHaveLength(1)
+  })
+  test("Deleting multiple selected configs uses CommandConfigBulkAction", async ({
+    configListPage,
+    page,
+  }) => {
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithTestData()
+
+    await configListPage.mobiFlightPage.trackCommand("CommandConfigBulkAction")
+
+    const rows = page.locator("tbody tr")
+
+    // Select two different config items.
+    await rows.nth(0).click()
+
+    await page.keyboard.down("Control")
+    await rows.nth(1).click()
+    await page.keyboard.up("Control")
+
+    // Delete both selected items.
+    await page.keyboard.press("Delete")
+
+    await expect
+      .poll(async () => {
+        const commands =
+          await configListPage.mobiFlightPage.getTrackedCommands()
+        return commands?.length ?? 0
+      })
+      .toBe(1)
+
+    const commands = await configListPage.mobiFlightPage.getTrackedCommands()
+
+    const command = commands![0]
+
+    expect(command.key).toBe("CommandConfigBulkAction")
+    expect(command.payload.action).toBe("delete")
+    expect(command.payload.items).toHaveLength(2)
+  })
 })
 
 test.describe("Verify Error Boundary", () => {
@@ -324,9 +537,10 @@ test.describe("Drag and drop tests", () => {
     const dragHandle = thirdRow.getByRole("button").first()
     await dragHandle.hover()
     await page.mouse.down()
+    // (10, 10) is outside the table, so the small overlay is shown
     await page.mouse.move(10, 10)
     await expect(
-      page.getByTestId("config-item-drag-overlay-inside-table"),
+      page.getByTestId("config-item-drag-overlay-outside-table"),
     ).toBeVisible()
 
     await fifthRow.getByRole("button").first().hover()
@@ -368,9 +582,10 @@ test.describe("Drag and drop tests", () => {
     const dragHandle = thirdRow.getByRole("button").first()
     await dragHandle.hover()
     await page.mouse.down()
+    // (10, 10) is outside the table, so the small overlay is shown
     await page.mouse.move(10, 10)
     await expect(
-      page.getByTestId("config-item-drag-overlay-inside-table"),
+      page.getByTestId("config-item-drag-overlay-outside-table"),
     ).toBeVisible()
 
     // without the second mouse move
@@ -388,9 +603,13 @@ test.describe("Drag and drop tests", () => {
     // ensure the tab switch has completed
     await expect(secondTab).toHaveAttribute("aria-selected", "true")
 
-    // find a target row in the second tab to drop on
-    const targetRowInSecondTab = page.getByRole("row").nth(1)
-    await targetRowInSecondTab.hover()
+    // drop at the top of the table in the second tab
+    const tableBody = (await page.getByRole("rowgroup").nth(1).boundingBox())!
+    await page.mouse.move(tableBody.x + 200, tableBody.y + 10, { steps: 5 })
+    await expect(
+      page.getByTestId("config-item-drag-overlay-inside-table"),
+    ).toBeVisible()
+    await page.mouse.move(tableBody.x + 210, tableBody.y + 12)
     await page.mouse.up()
 
     // verify the items moved to the second tab
@@ -575,6 +794,338 @@ test.describe("Drag and drop tests", () => {
     // No commands should have been posted
     expect(postedCommands).toHaveLength(0)
   })
+
+  test("Confirm quickly passing over another tab keeps the item in its tab", async ({
+    configListPage,
+    page,
+  }) => {
+    // Arrange
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithTestData()
+    await configListPage.mobiFlightPage.trackCommand("CommandResortConfigItem")
+
+    const firstTab = page.getByRole("tab").nth(0)
+    const secondTab = page.getByRole("tab").nth(1)
+    const dragHandle = page.getByRole("row").nth(1).getByRole("button").first()
+    const dropTarget = page.getByRole("row", { name: "ShiftRegister" })
+    const insideOverlay = page.getByTestId(
+      "config-item-drag-overlay-inside-table",
+    )
+    const outsideOverlay = page.getByTestId(
+      "config-item-drag-overlay-outside-table",
+    )
+
+    // read the positions before the drag because rows move during it
+    const tabBox = (await secondTab.boundingBox())!
+    const tabCenterX = tabBox.x + tabBox.width / 2
+    const tabCenterY = tabBox.y + tabBox.height / 2
+    const dropBox = (await dropTarget.boundingBox())!
+    const dropX = dropBox.x + 200
+    const dropY = dropBox.y + dropBox.height / 2
+    const outsideRight = page.viewportSize()!.width + 40
+
+    // Act
+    await test.step("Drag the first row up and out of the window, crossing the second tab", async () => {
+      await dragHandle.hover()
+      await page.mouse.down()
+      await page.mouse.move(10, 10)
+      await page.mouse.move(10, 20)
+      await expect(outsideOverlay).toBeVisible()
+      await page.mouse.move(tabCenterX, tabCenterY)
+      await page.mouse.move(tabCenterX + 2, tabCenterY)
+      // the tab must really be hovered, otherwise this test proves nothing
+      await expect(secondTab.getByRole("button").first()).toContainClass(
+        "bg-muted",
+      )
+      // leave the window before the tab opens
+      await page.mouse.move(tabCenterX, -40)
+    })
+
+    await test.step("Come back and drop on a row of the first tab", async () => {
+      // go around outside so that the pointer does not cross the first tab
+      await page.mouse.move(outsideRight, -40)
+      await page.mouse.move(outsideRight, dropY)
+      await page.mouse.move(dropX, dropY, { steps: 5 })
+      await expect(insideOverlay).toBeVisible()
+      // the second mouse move updates the target after the rows shifted
+      await page.mouse.move(dropX + 10, dropY + 2)
+      await page.mouse.up()
+    })
+
+    // Assert
+    await expect(firstTab).toHaveAttribute("aria-selected", "true")
+    await expect(page.getByRole("row").nth(6)).toContainText("7-Segment")
+
+    const postedCommands =
+      await configListPage.mobiFlightPage.getTrackedCommands()
+    const lastCommand = postedCommands!.pop()
+    expect(lastCommand.payload.sourceFileIndex).toEqual(0)
+    expect(lastCommand.payload.targetFileIndex).toEqual(0)
+    expect(lastCommand.payload.newIndex).toEqual(5)
+
+    // the item must not be in the second tab
+    await secondTab.getByRole("button").first().click()
+    await expect(secondTab).toHaveAttribute("aria-selected", "true")
+    await expect(page.getByRole("row", { name: "7-Segment" })).toHaveCount(0)
+  })
+
+  test("Confirm dropping on a third tab does not duplicate the item", async ({
+    configListPage,
+    page,
+  }) => {
+    // Arrange
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithTestData()
+    await configListPage.mobiFlightPage.trackCommand("CommandResortConfigItem")
+
+    const secondTab = page.getByRole("tab").nth(1)
+    const thirdTab = page.getByRole("tab").nth(2)
+    const draggedRow = page.getByRole("row", { name: "7-Segment" })
+    const dragHandle = page.getByRole("row").nth(1).getByRole("button").first()
+
+    // Act
+    await test.step("Rest on the second tab until it opens", async () => {
+      await dragHandle.hover()
+      await page.mouse.down()
+      await page.mouse.move(10, 10)
+      await page.mouse.move(10, 20)
+      await secondTab.hover()
+      await expect(secondTab).toHaveAttribute("aria-selected", "true")
+    })
+
+    await test.step("Drop on the third tab before it opens", async () => {
+      await thirdTab.hover()
+      await page.mouse.up()
+    })
+
+    // Assert
+    await secondTab.getByRole("button").first().click()
+    await expect(secondTab).toHaveAttribute("aria-selected", "true")
+    await expect(draggedRow).toHaveCount(0)
+
+    await thirdTab.getByRole("button").first().click()
+    await expect(thirdTab).toHaveAttribute("aria-selected", "true")
+    await expect(draggedRow).toHaveCount(1)
+
+    const postedCommands =
+      await configListPage.mobiFlightPage.getTrackedCommands()
+    const lastCommand = postedCommands!.pop()
+    expect(lastCommand.payload.sourceFileIndex).toEqual(0)
+    expect(lastCommand.payload.targetFileIndex).toEqual(2)
+  })
+
+  test("Confirm the drag overlay follows the pointer right after crossing the table edge", async ({
+    configListPage,
+    page,
+  }) => {
+    // Arrange
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithTestData()
+
+    const tableHeader = page.getByRole("rowgroup").nth(0)
+    const firstRow = page.getByRole("row").nth(1)
+    const dragHandle = page.getByRole("row").nth(3).getByRole("button").first()
+    const insideOverlay = page.getByTestId(
+      "config-item-drag-overlay-inside-table",
+    )
+    const outsideOverlay = page.getByTestId(
+      "config-item-drag-overlay-outside-table",
+    )
+
+    const headerBox = (await tableHeader.boundingBox())!
+    const rowBox = (await firstRow.boundingBox())!
+    const handleBox = (await dragHandle.boundingBox())!
+    const outsideX = 500
+    const outsideY = headerBox.y - 25
+    const insideX = 300
+    const insideY = rowBox.y + rowBox.height / 2
+
+    // each check waits for the overlay without moving the pointer again
+    const overlayLeft = async (overlay: typeof insideOverlay) =>
+      (await overlay.boundingBox())?.x ?? -1
+
+    // Act
+    await test.step("Start dragging a row", async () => {
+      await page.mouse.move(handleBox.x + 5, handleBox.y + 5)
+      await page.mouse.down()
+      await page.mouse.move(handleBox.x + 5, handleBox.y + 20, { steps: 3 })
+      await expect(insideOverlay).toBeVisible()
+    })
+
+    // Assert
+    await test.step("Leave the table in one move and stop", async () => {
+      await page.mouse.move(outsideX, outsideY)
+      await expect(outsideOverlay).toBeVisible()
+      // the overlay must not stay stuck at the left edge of the table
+      await expect
+        .poll(() => overlayLeft(outsideOverlay))
+        .toBeCloseTo(outsideX, 0)
+    })
+
+    await test.step("Enter the table in one move and stop", async () => {
+      await page.mouse.move(insideX, insideY)
+      await expect(insideOverlay).toBeVisible()
+      // inside the table the overlay is aligned with the rows again
+      await expect
+        .poll(() => overlayLeft(insideOverlay))
+        .toBeCloseTo(rowBox.x, 0)
+    })
+
+    await page.mouse.up()
+  })
+})
+
+test.describe("Drag and drop near the table edges", () => {
+  // A short window, so that the list can scroll
+  test.use({ viewport: { width: 1280, height: 560 } })
+
+  test("Confirm leaving the scrolled table at the top stops scrolling and shows the small overlay", async ({
+    configListPage,
+    page,
+  }) => {
+    // Arrange
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithTestData()
+
+    const scrollContainer = page.locator("[data-table-scroll-container]")
+    const outsideOverlay = page.getByTestId(
+      "config-item-drag-overlay-outside-table",
+    )
+    const headerBox = (await page.getByRole("rowgroup").nth(0).boundingBox())!
+    const containerBox = (await scrollContainer.boundingBox())!
+    const scrollTop = () => scrollContainer.evaluate((e) => e.scrollTop)
+
+    await page.mouse.move(600, containerBox.y + containerBox.height / 2)
+    await page.mouse.wheel(0, 5000)
+    await expect.poll(scrollTop).toBeGreaterThan(0)
+
+    const rows = page.getByRole("row")
+    const lastRow = rows.nth((await rows.count()) - 2)
+    const handleBox = (await lastRow.getByRole("button").first().boundingBox())!
+
+    // Act
+    await test.step("Drag a row up to the toolbar above the table", async () => {
+      await page.mouse.move(handleBox.x + 5, handleBox.y + 5)
+      await page.mouse.down()
+      await page.mouse.move(handleBox.x + 5, handleBox.y + 20, { steps: 3 })
+      await page.mouse.move(400, headerBox.y - 25, { steps: 10 })
+    })
+
+    // Assert
+    await expect(outsideOverlay).toBeVisible()
+    // the list stopped scrolling instead of scrolling all the way to the top
+    expect(await scrollTop()).toBeGreaterThan(0)
+
+    await page.mouse.up()
+  })
+
+  test("Confirm dragging below the table keeps scrolling the list without moving the page", async ({
+    configListPage,
+    page,
+  }) => {
+    // Arrange
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithTestData()
+
+    const scrollContainer = page.locator("[data-table-scroll-container]")
+    const insideOverlay = page.getByTestId(
+      "config-item-drag-overlay-inside-table",
+    )
+    const containerBox = (await scrollContainer.boundingBox())!
+    const handleBox = (await page
+      .getByRole("row")
+      .nth(2)
+      .getByRole("button")
+      .first()
+      .boundingBox())!
+    const belowTableY = containerBox.y + containerBox.height + 20
+
+    // Act
+    await test.step("Drag a row below the table", async () => {
+      await page.mouse.move(handleBox.x + 5, handleBox.y + 5)
+      await page.mouse.down()
+      await page.mouse.move(handleBox.x + 5, handleBox.y + 20, { steps: 3 })
+      await page.mouse.move(handleBox.x + 5, belowTableY, { steps: 8 })
+    })
+
+    // Assert
+    // still inside: the overlay stays a row and the list scrolls down
+    await expect(insideOverlay).toBeVisible()
+    await expect
+      .poll(() => scrollContainer.evaluate((e) => e.scrollTop))
+      .toBeGreaterThan(0)
+
+    // the overlay stays inside the table
+    const overlayBox = (await insideOverlay.boundingBox())!
+    const tableBox = (await scrollContainer.boundingBox())!
+    expect(overlayBox.y + overlayBox.height).toBeLessThanOrEqual(
+      tableBox.y + tableBox.height + 1,
+    )
+
+    // the page itself did not scroll, the table is still where it was
+    expect(
+      await page.evaluate(() => document.documentElement.scrollTop),
+    ).toEqual(0)
+    expect(tableBox.y).toBeCloseTo(containerBox.y, 0)
+
+    await page.mouse.up()
+  })
+
+  test("Confirm the drag overlay stays under the pointer after auto scrolling", async ({
+    configListPage,
+    page,
+  }) => {
+    // Arrange
+    await configListPage.gotoPage()
+    await configListPage.mobiFlightPage.initWithTestData()
+
+    const scrollContainer = page.locator("[data-table-scroll-container]")
+    const insideOverlay = page.getByTestId(
+      "config-item-drag-overlay-inside-table",
+    )
+    const outsideOverlay = page.getByTestId(
+      "config-item-drag-overlay-outside-table",
+    )
+    const containerBox = (await scrollContainer.boundingBox())!
+    const headerBox = (await page.getByRole("rowgroup").nth(0).boundingBox())!
+    const handleBox = (await page
+      .getByRole("row")
+      .nth(2)
+      .getByRole("button")
+      .first()
+      .boundingBox())!
+    const x = handleBox.x + 5
+    const insideY = containerBox.y + containerBox.height / 2
+
+    // Act
+    await test.step("Scroll the list by dragging below the table", async () => {
+      await page.mouse.move(x, handleBox.y + 5)
+      await page.mouse.down()
+      await page.mouse.move(x, handleBox.y + 20, { steps: 3 })
+      await page.mouse.move(x, page.viewportSize()!.height + 60, { steps: 8 })
+      await expect
+        .poll(() => scrollContainer.evaluate((e) => e.scrollTop))
+        .toBeGreaterThan(0)
+    })
+
+    await test.step("Leave above the table and come back in", async () => {
+      await page.mouse.move(x, headerBox.y - 25, { steps: 10 })
+      await expect(outsideOverlay).toBeVisible()
+      await page.mouse.move(x, insideY, { steps: 6 })
+      await expect(insideOverlay).toBeVisible()
+    })
+
+    // Assert
+    // the middle of the overlay is on the pointer
+    await expect
+      .poll(async () => {
+        const box = (await insideOverlay.boundingBox())!
+        return Math.abs(box.y + box.height / 2 - insideY)
+      })
+      .toBeLessThan(5)
+
+    await page.mouse.up()
+  })
 })
 
 test("Confirm dark mode is working", async ({ configListPage, page }) => {
@@ -587,42 +1138,58 @@ test("Confirm dark mode is working", async ({ configListPage, page }) => {
   await expect(page.locator("html")).toHaveAttribute("class", "light")
 })
 
-test("Confirm add output config is working", async ({
+test("Discarding project changes reloads the current project", async ({
   configListPage,
   page,
 }) => {
   await configListPage.gotoPage()
-  await configListPage.mobiFlightPage.trackCommand("CommandAddConfigItem")
+  await configListPage.mobiFlightPage.initWithTestData()
 
-  const addOutputConfigButton = page.getByRole("button", {
-    name: "Add Output Config",
+  const mobiFlightPage = configListPage.mobiFlightPage
+
+  await mobiFlightPage.trackCommand("CommandMainMenu")
+
+  await mobiFlightPage.updateProjectState({
+    HasChanged: true,
+    SaveStatus: "idle",
   })
-  await addOutputConfigButton.click()
 
-  const postedCommands =
-    await configListPage.mobiFlightPage.getTrackedCommands()
-  const lastCommand = postedCommands!.pop()
-  expect(lastCommand.key).toEqual("CommandAddConfigItem")
-  expect(lastCommand.payload.type).toEqual("OutputConfig")
-})
+  await mobiFlightPage.clearTrackedCommands()
 
-test("Confirm add input config is working", async ({
-  configListPage,
-  page,
-}) => {
-  await configListPage.gotoPage()
-  await configListPage.mobiFlightPage.trackCommand("CommandAddConfigItem")
+  const projectPanel = page.getByTestId("project-panel")
+  const backButton = projectPanel.locator('svg[role="button"]').first()
 
-  const addOutputConfigButton = page.getByRole("button", {
-    name: "Add Input Config",
+  await backButton.click()
+
+  const confirmDialog = page.getByRole("dialog", {
+    name: "Discard changes?",
   })
-  await addOutputConfigButton.click()
 
-  const postedCommands =
-    await configListPage.mobiFlightPage.getTrackedCommands()
+  await expect(confirmDialog).toBeVisible()
+
+  await confirmDialog
+    .getByRole("button", {
+      name: "Discard changes",
+    })
+    .click()
+
+  await expect(confirmDialog).not.toBeVisible()
+  await expect(page).toHaveURL(/.*\/home((\/|\?).*)?/)
+
+  const postedCommands = await mobiFlightPage.getTrackedCommands()
+
+  expect(postedCommands).toHaveLength(1)
+
   const lastCommand = postedCommands!.pop()
-  expect(lastCommand.key).toEqual("CommandAddConfigItem")
-  expect(lastCommand.payload.type).toEqual("InputConfig")
+
+  expect(lastCommand.key).toEqual("CommandMainMenu")
+  expect(lastCommand.payload.action).toEqual("file.recent")
+
+  const originalProject = await mobiFlightPage.getTestProjectData()
+
+  expect(lastCommand.payload.options.project.FilePath).toEqual(
+    originalProject.FilePath,
+  )
 })
 
 test.describe("Filter toolbar tests", () => {
@@ -635,10 +1202,10 @@ test.describe("Filter toolbar tests", () => {
 
     const searchTextBox = page.getByRole("textbox", { name: "Filter items" })
     const rows = page.locator("tbody tr")
-    await expect(rows).toHaveCount(15)
+    await expect(rows).toHaveCount(16)
 
     await searchTextBox.fill("A")
-    await expect(rows).toHaveCount(3)
+    await expect(rows).toHaveCount(4)
 
     await searchTextBox.fill("Ana")
     await expect(rows).toHaveCount(1)
@@ -650,7 +1217,7 @@ test.describe("Filter toolbar tests", () => {
     await expect(clearButton).not.toHaveCount(0)
 
     await clearButton.first().click()
-    await expect(rows).toHaveCount(15)
+    await expect(rows).toHaveCount(16)
 
     await configListPage.mobiFlightPage.trackCommand("CommandConfigBulkAction")
     await rows.first().click()
@@ -687,16 +1254,16 @@ test.describe("Filter toolbar tests", () => {
 
     await inputOption.click()
     await outputOption.click()
-    await expect(visibleRows).toHaveCount(7)
+    await expect(visibleRows).toHaveCount(8)
 
     await clearFiltersOption.click()
-    await expect(visibleRows).toHaveCount(15)
+    await expect(visibleRows).toHaveCount(16)
 
     const inputField = page.getByPlaceholder("Config Type")
     await inputField.click()
     await inputField.fill("In")
     await inputField.press("Enter")
-    await expect(visibleRows).toHaveCount(7)
+    await expect(visibleRows).toHaveCount(8)
     await page.locator("#root").click()
     await page.waitForTimeout(500)
 
@@ -726,7 +1293,7 @@ test.describe("Filter toolbar tests", () => {
       .click()
     await expect(rows).toHaveCount(1)
     await clearFilterOption.click()
-    await expect(rows).toHaveCount(15)
+    await expect(rows).toHaveCount(16)
 
     await page
       .getByRole("option", { name: "ProtoBoard" })
@@ -770,20 +1337,20 @@ test.describe("Filter toolbar tests", () => {
       await page.getByRole("option", { name: deviceType }).first().click()
       await expect(rows).toHaveCount(expectedCount)
       await clearFilterOption.click()
-      await expect(rows).toHaveCount(15)
+      await expect(rows).toHaveCount(16)
     }
 
     const deviceTypes = [
       ["Analog Input", 2],
       ["Encoder", 2],
-      ["Button", 3],
+      ["Button", 4],
       ["Output", 1],
       ["Output Shift Register", 1],
       ["LCD Display", 1],
       ["Servo", 1],
       ["Stepper", 1],
       ["7-Segment", 1],
-      ["not set", 1],
+      ["not set", 2],
     ] as Array<[string, number]>
 
     for (const [deviceTypeName, expectedCount] of deviceTypes) {
@@ -812,7 +1379,7 @@ test.describe("Filter toolbar tests", () => {
       await page.getByRole("option", { name: deviceType }).first().click()
       await expect(rows).toHaveCount(expectedCount)
       await clearFilterOption.click()
-      await expect(rows).toHaveCount(15)
+      await expect(rows).toHaveCount(16)
     }
 
     const deviceNames = [
@@ -830,6 +1397,47 @@ test.describe("Filter toolbar tests", () => {
     for (const [deviceName, expectedCount] of deviceNames) {
       await testDeviceNameFilter(deviceName, expectedCount)
     }
+  })
+
+  test("Confirm `Names` filter toolbar uses controller device labels", async ({
+    configListPage,
+    page,
+  }) => {
+    // Arrange
+    await configListPage.gotoPage()
+    await configListPage.initControllerDefinitions()
+    await configListPage.mobiFlightPage.initWithTestData()
+    const rows = page.locator("tbody tr")
+    const clearFilterOption = page.getByRole("option", {
+      name: "Clear filters",
+    })
+
+    // Raw names "Button 1" (joystick), "Button 21" (joystick) and "CC 1_0" (midi)
+    // are offered with the labels from the controller definitions.
+    const deviceLabels = [
+      ["Line-Select-Key 1L", "MCDU - L1"],
+      ["Mode - ALT", "AP Knob - ALT"],
+      ["Button 1", "COM2 MIC"],
+    ] as Array<[string, string]>
+
+    // Act
+    await page.getByRole("button", { name: "Names" }).click()
+
+    // Assert
+    for (const [deviceLabel, configName] of deviceLabels) {
+      await page.getByRole("option", { name: deviceLabel, exact: true }).click()
+      await expect(rows).toHaveCount(1)
+      await expect(rows.first()).toContainText(configName)
+      await clearFilterOption.click()
+      await expect(rows).toHaveCount(16)
+    }
+
+    await expect(
+      page.getByRole("option", { name: "Button 21", exact: true }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole("option", { name: "CC 1_0", exact: true }),
+    ).toHaveCount(0)
   })
 
   test("Confirm filter toolbar reset is working on Project change", async ({
@@ -871,17 +1479,17 @@ test.describe("Filter toolbar tests", () => {
     // simulate a newly created item
     await configListPage.addNewConfigItem("OutputConfigItem")
 
-    // the config wizard opens and triggers this state
-    await configListPage.setOverlayState({ Visible: true })
-    const loaderOverlay = page.getByTestId("loader-overlay")
-    await expect(loaderOverlay).toBeVisible()
-    await expect(page.getByText("Opening wizard...")).toBeVisible()
-
-    // the config wizard closes and triggers this state
-    await configListPage.setOverlayState({ Visible: false })
-    await expect(loaderOverlay).not.toBeVisible()
-
+    const dialog = page.getByTestId("configwizard-dialog")
+    await expect(dialog).toBeVisible()
     const notification = page.getByRole("alert")
+    await expect(notification).not.toBeVisible()
+
+    await page
+      .getByTestId("dialog-config-name")
+      .getByRole("textbox")
+      .press("Enter")
+    await page.keyboard.press("Escape")
+    await expect(dialog).not.toBeVisible()
     await expect(
       notification.getByText("New config created but not visible."),
     ).toBeVisible()
@@ -969,16 +1577,15 @@ test.describe("Controller device labels are displayed correctly", () => {
           ConfigItems: [
             {
               Active: true,
-              Controller: {
-                Name: "MobiFlight Mega",
-                Serial: "SN-3F1-FDD",
-              },
-              DeviceType: "InputAction",
-              DeviceName: null,
               GUID: "71278826-2bab-4ed6-9745-96e737c3669a",
               Name: configName,
               Type: "OutputConfigItem",
-            } as Partial<IConfigItem>,
+              ButtonInputConfig: {
+                onPress: {
+                  Type: "RetriggerInputAction",
+                } as RetriggerInputAction,
+              },
+            } as Partial<OutputConfigItem>,
           ],
         } as Partial<ConfigFile>,
       ],
@@ -1013,8 +1620,6 @@ test.describe("Controller device labels are displayed correctly", () => {
                 Name: "MobiFlight Mega",
                 Serial: "SN-3F1-FDD",
               },
-              DeviceType: "-",
-              DeviceName: "",
               GUID: "71278826-2bab-4ed6-9745-96e737c3669a",
               Name: configName,
               Type: "InputConfigItem",
@@ -1061,8 +1666,6 @@ test.describe("Controller device labels are displayed correctly", () => {
                 Pin: "Output 0|Output 1|Output 2|Output 3|Output 4|Output 5|Output 6",
                 Type: "ShiftRegister",
               },
-              DeviceName: "TestShifter",
-              DeviceType: "ShiftRegister",
               GUID: "71278826-2bab-4ed6-9745-96e737c3669a",
               Name: configName,
               Type: "OutputConfigItem",
@@ -1112,8 +1715,6 @@ test.describe("Controller device labels are displayed correctly", () => {
                 PwmMode: false,
                 Type: "Output",
               },
-              DeviceName: "LED 1|Backlight |Output 2",
-              DeviceType: "Output",
               GUID: "71278826-2bab-4ed6-9745-96e737c3669a",
               Name: configName,
               Type: "OutputConfigItem",
@@ -1139,13 +1740,12 @@ test.describe("Controller device labels are displayed correctly", () => {
   })
 })
 
-test("Confirm `Controller Settings` link is working", async ({
+test("Confirm controller link opens the controller details", async ({
   configListPage,
   page,
 }) => {
   await configListPage.gotoPage()
   await configListPage.mobiFlightPage.initWithTestData()
-  await configListPage.mobiFlightPage.trackCommand("CommandConfigContextMenu")
 
   const firstRow = page.getByRole("row").nth(1)
   const controllerSettingsButton = firstRow.getByRole("link").first()
@@ -1159,9 +1759,10 @@ test("Confirm `Controller Settings` link is working", async ({
   await expect(controllerSettingsButton).toHaveCSS("opacity", "1")
   await controllerSettingsButton.click()
 
-  const postedCommands =
-    await configListPage.mobiFlightPage.getTrackedCommands()
-  expect(postedCommands!.pop().key).toEqual("CommandConfigContextMenu")
+  await expect(page).toHaveURL(/\/controllers\/SN-5FC-1CF$/)
+  await expect(
+    page.getByRole("heading", { name: "ProtoBoard-v2" }),
+  ).toBeVisible()
 })
 
 test("Confirm Raw and Final Value update correctly", async ({
@@ -1295,10 +1896,12 @@ test.describe("Selection: Select / Deselect actions", () => {
     await configListPage.mobiFlightPage.initWithTestData()
     await configListPage.mobiFlightPage.trackCommand("CommandConfigBulkAction")
 
-    const firstRow = page.getByRole("row").nth(1)
+    // We have to use the name cell key to click on the row for selection
+    // Simply using the row would click the link to open controller management view
+    const firstRowNameCell = configListPage.getClickableConfigListRowCell(1)
     const selectionButton = page.getByRole("button", { name: "rows selected" })
 
-    await firstRow.click()
+    await firstRowNameCell.click()
     await expect(selectionButton).toHaveText("1 rows selected")
   })
 
@@ -1310,14 +1913,14 @@ test.describe("Selection: Select / Deselect actions", () => {
     await configListPage.mobiFlightPage.initWithTestData()
     await configListPage.mobiFlightPage.trackCommand("CommandConfigBulkAction")
 
-    const firstRow = page.getByRole("row").nth(1)
-    const fourthRow = page.getByRole("row").nth(4)
+    const firstRowNameCell = configListPage.getClickableConfigListRowCell(1)
+    const fourthRowNameCell = configListPage.getClickableConfigListRowCell(4)
     const selectionButton = page.getByRole("button", { name: "rows selected" })
 
-    await firstRow.click()
+    await firstRowNameCell.click()
     await expect(selectionButton).toHaveText("1 rows selected")
     await page.keyboard.down("Shift")
-    await fourthRow.click()
+    await fourthRowNameCell.click()
     await page.keyboard.up("Shift")
     await expect(selectionButton).toHaveText("4 rows selected")
   })
@@ -1330,8 +1933,8 @@ test.describe("Selection: Select / Deselect actions", () => {
     await configListPage.mobiFlightPage.initWithTestData()
     await configListPage.mobiFlightPage.trackCommand("CommandConfigBulkAction")
 
-    const firstRow = page.getByRole("row").nth(1)
-    const fourthRow = page.getByRole("row").nth(4)
+    const firstRowNameCell = configListPage.getClickableConfigListRowCell(1)
+    const fourthRowNameCell = configListPage.getClickableConfigListRowCell(4)
     const selectionButton = page.getByRole("button", { name: "rows selected" })
     const selectionDeleteButton = page.getByRole("option", {
       name: "Delete selected",
@@ -1343,9 +1946,9 @@ test.describe("Selection: Select / Deselect actions", () => {
       name: "Clear selection",
     })
 
-    await firstRow.click()
+    await firstRowNameCell.click()
     await page.keyboard.down("Shift")
-    await fourthRow.click()
+    await fourthRowNameCell.click()
     await page.keyboard.up("Shift")
     await selectionButton.click()
 
@@ -1362,16 +1965,16 @@ test.describe("Selection: Select / Deselect actions", () => {
     await configListPage.mobiFlightPage.initWithTestData()
     await configListPage.mobiFlightPage.trackCommand("CommandConfigBulkAction")
 
-    const firstRow = page.getByRole("row").nth(1)
-    const fourthRow = page.getByRole("row").nth(4)
+    const firstRowNameCell = configListPage.getClickableConfigListRowCell(1)
+    const fourthRowNameCell = configListPage.getClickableConfigListRowCell(4)
     const selectionButton = page.getByRole("button", { name: "rows selected" })
     const selectionDeleteButton = page.getByRole("option", {
       name: "Delete selected",
     })
 
-    await firstRow.click()
+    await firstRowNameCell.click()
     await page.keyboard.down("Shift")
-    await fourthRow.click()
+    await fourthRowNameCell.click()
     await page.keyboard.up("Shift")
     await selectionButton.click()
 
@@ -1393,16 +1996,16 @@ test.describe("Selection: Select / Deselect actions", () => {
     await configListPage.mobiFlightPage.initWithTestData()
     await configListPage.mobiFlightPage.trackCommand("CommandConfigBulkAction")
 
-    const firstRow = page.getByRole("row").nth(1)
-    const fourthRow = page.getByRole("row").nth(4)
+    const firstRowNameCell = configListPage.getClickableConfigListRowCell(1)
+    const fourthRowNameCell = configListPage.getClickableConfigListRowCell(4)
     const selectionButton = page.getByRole("button", { name: "rows selected" })
     const selectionToggleButton = page.getByRole("option", {
       name: "Toggle selected",
     })
 
-    await firstRow.click()
+    await firstRowNameCell.click()
     await page.keyboard.down("Shift")
-    await fourthRow.click()
+    await fourthRowNameCell.click()
     await page.keyboard.up("Shift")
     await selectionButton.click()
 
@@ -1412,6 +2015,153 @@ test.describe("Selection: Select / Deselect actions", () => {
     const lastCommand = postedCommands!.pop()
     expect(lastCommand.key).toEqual("CommandConfigBulkAction")
     expect(lastCommand.payload.action).toEqual("toggle")
+  })
+
+  test.describe("Context menu on a selection of rows", () => {
+    test.use({ viewport: { width: 1024, height: 800 } })
+
+    test.beforeEach(async ({ configListPage, page }) => {
+      await configListPage.gotoPage()
+      await configListPage.mobiFlightPage.initWithTestData()
+      await configListPage.mobiFlightPage.trackCommand(
+        "CommandConfigBulkAction",
+      )
+
+      await configListPage.getClickableConfigListRowCell(1).click()
+      await page.keyboard.down("Shift")
+      await configListPage.getClickableConfigListRowCell(4).click()
+      await page.keyboard.up("Shift")
+    })
+
+    test("Confirm right click on a selected row keeps the selection", async ({
+      page,
+    }) => {
+      const selectionMenu = page.getByTestId(
+        "config-item-selection-context-menu",
+      )
+
+      await page.getByRole("row").nth(2).click({ button: "right" })
+
+      await expect(selectionMenu).toContainText("4 rows selected")
+      await expect(selectionMenu.getByRole("menuitem")).toHaveText([
+        "Delete selected",
+        "Toggle selected",
+        "Clear selection",
+      ])
+      // the open menu hides the rest of the page from the accessibility tree
+      await expect(
+        page.getByRole("button", {
+          name: "rows selected",
+          includeHidden: true,
+        }),
+      ).toHaveText("4 rows selected")
+    })
+
+    test("Confirm right click on another row selects only that row", async ({
+      page,
+    }) => {
+      await page.getByRole("row").nth(5).click({ button: "right" })
+
+      await expect(page.getByTestId("config-item-context-menu")).toBeVisible()
+      await expect(
+        page.getByTestId("config-item-selection-context-menu"),
+      ).not.toBeVisible()
+      // the open menu hides the rest of the page from the accessibility tree
+      await expect(
+        page.getByRole("button", {
+          name: "rows selected",
+          includeHidden: true,
+        }),
+      ).toHaveText("1 rows selected")
+    })
+
+    test("Confirm `delete` applies to all selected rows", async ({
+      configListPage,
+      page,
+    }) => {
+      await page.getByRole("row").nth(2).click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Delete selected" }).click()
+
+      const postedCommands =
+        await configListPage.mobiFlightPage.getTrackedCommands()
+      expect(postedCommands).toHaveLength(1)
+      expect(postedCommands![0].payload.action).toEqual("delete")
+      expect(postedCommands![0].payload.items).toHaveLength(4)
+      await expect(
+        page.getByRole("button", { name: "rows selected" }),
+      ).not.toBeVisible()
+    })
+
+    test("Confirm `toggle` applies to all selected rows and keeps the selection", async ({
+      configListPage,
+      page,
+    }) => {
+      await page.getByRole("row").nth(2).click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Toggle selected" }).click()
+
+      const postedCommands =
+        await configListPage.mobiFlightPage.getTrackedCommands()
+      expect(postedCommands).toHaveLength(1)
+      expect(postedCommands![0].payload.action).toEqual("toggle")
+      expect(postedCommands![0].payload.items).toHaveLength(4)
+      await expect(
+        page.getByRole("button", { name: "rows selected" }),
+      ).toHaveText("4 rows selected")
+    })
+
+    test("Confirm `clear` removes the selection", async ({ page }) => {
+      await page.getByRole("row").nth(2).click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Clear selection" }).click()
+
+      await expect(
+        page.getByRole("button", { name: "rows selected" }),
+      ).not.toBeVisible()
+    })
+
+    test("Confirm menu keys do not trigger the table shortcuts", async ({
+      configListPage,
+      page,
+    }) => {
+      const selectionMenu = page.getByTestId(
+        "config-item-selection-context-menu",
+      )
+
+      await test.step("Escape closes the menu and keeps the selection", async () => {
+        await page.getByRole("row").nth(2).click({ button: "right" })
+        await expect(selectionMenu).toBeVisible()
+        await page.keyboard.press("Escape")
+        await expect(selectionMenu).not.toBeVisible()
+        await expect(
+          page.getByRole("button", { name: "rows selected" }),
+        ).toHaveText("4 rows selected")
+      })
+
+      await test.step("Delete does not delete the selection", async () => {
+        await page.getByRole("row").nth(2).click({ button: "right" })
+        await expect(selectionMenu).toBeFocused()
+        await page.keyboard.press("Delete")
+        await expect(selectionMenu).toBeVisible()
+
+        const postedCommands =
+          await configListPage.mobiFlightPage.getTrackedCommands()
+        expect(postedCommands).toHaveLength(0)
+      })
+
+      await test.step("Space runs only the focused menu item", async () => {
+        await page.keyboard.press("ArrowDown")
+        await page.keyboard.press("ArrowDown")
+        await expect(
+          selectionMenu.getByRole("menuitem", { name: "Toggle selected" }),
+        ).toBeFocused()
+        await page.keyboard.press("Space")
+        await expect(selectionMenu).not.toBeVisible()
+
+        const postedCommands =
+          await configListPage.mobiFlightPage.getTrackedCommands()
+        expect(postedCommands).toHaveLength(1)
+        expect(postedCommands![0].payload.action).toEqual("toggle")
+      })
+    })
   })
 })
 
@@ -1428,16 +2178,16 @@ test.describe("Confirm context menu actions are working", () => {
     const firstRow = page.getByRole("row").nth(1)
 
     const menuOptions = [
-      { label: "Edit", command: true },
-      { label: "Rename", command: false },
-      { label: "Delete", command: true },
-      { label: "Duplicate", command: true },
-      { label: "Test", command: true },
+      { label: "Edit", key: null },
+      { label: "Rename", key: null },
+      { label: "Delete", key: "CommandConfigBulkAction" },
+      { label: "Duplicate", key: "CommandConfigContextMenu" },
+      { label: "Test", key: "CommandConfigContextMenu" },
     ]
 
     configListPage.mobiFlightPage.trackCommand(`CommandConfigContextMenu`)
 
-    for (const { label, command } of menuOptions) {
+    for (const { label, key } of menuOptions) {
       await firstRow.click({ button: "right" })
       const contextMenu = page.getByTestId("config-item-context-menu")
       await expect(contextMenu).toBeVisible()
@@ -1452,12 +2202,27 @@ test.describe("Confirm context menu actions are working", () => {
 
       await menuItem.click()
 
-      if (command) {
+      if (key) {
         const postedCommands =
           await configListPage.mobiFlightPage.getTrackedCommands()
-        const lastCommand = postedCommands!.pop()
-        expect(lastCommand.key).toEqual("CommandConfigContextMenu")
-        expect(lastCommand.payload.action).toEqual(label.toLowerCase())
+        const matchingCommands = postedCommands?.filter(
+          (command) =>
+            command.key === key &&
+            command.payload.action === label.toLowerCase(),
+        )
+
+        expect(matchingCommands).toHaveLength(1)
+
+        if (key === "CommandConfigBulkAction") {
+          expect(matchingCommands![0].payload.items).toHaveLength(1)
+        }
+      }
+
+      if (label === "Edit") {
+        const dialog = page.getByTestId("configwizard-dialog")
+        await expect(dialog).toBeVisible()
+        await page.keyboard.press("Escape")
+        await expect(dialog).not.toBeVisible()
       }
 
       if (label === "Rename") {
@@ -1481,16 +2246,16 @@ test.describe("Confirm context menu actions are working", () => {
       .first()
 
     const menuOptions = [
-      { label: "Edit", command: true },
-      { label: "Rename", command: false },
-      { label: "Delete", command: true },
-      { label: "Duplicate", command: true },
-      { label: "Test", command: true },
+      { label: "Edit", key: null },
+      { label: "Rename", key: null },
+      { label: "Delete", key: "CommandConfigBulkAction" },
+      { label: "Duplicate", key: "CommandConfigContextMenu" },
+      { label: "Test", key: "CommandConfigContextMenu" },
     ]
 
     configListPage.mobiFlightPage.trackCommand(`CommandConfigContextMenu`)
 
-    for (const { label, command } of menuOptions) {
+    for (const { label, key } of menuOptions) {
       await contextMenuButton.click()
       const contextMenu = page.getByTestId("config-item-context-menu")
       await expect(contextMenu).toBeVisible()
@@ -1505,12 +2270,27 @@ test.describe("Confirm context menu actions are working", () => {
 
       await menuItem.click()
 
-      if (command) {
+      if (key) {
         const postedCommands =
           await configListPage.mobiFlightPage.getTrackedCommands()
-        const lastCommand = postedCommands!.pop()
-        expect(lastCommand.key).toEqual("CommandConfigContextMenu")
-        expect(lastCommand.payload.action).toEqual(label.toLowerCase())
+        const matchingCommands = postedCommands?.filter(
+          (command) =>
+            command.key === key &&
+            command.payload.action === label.toLowerCase(),
+        )
+
+        expect(matchingCommands).toHaveLength(1)
+
+        if (key === "CommandConfigBulkAction") {
+          expect(matchingCommands![0].payload.items).toHaveLength(1)
+        }
+      }
+
+      if (label === "Edit") {
+        const dialog = page.getByTestId("configwizard-dialog")
+        await expect(dialog).toBeVisible()
+        await page.keyboard.press("Escape")
+        await expect(dialog).not.toBeVisible()
       }
 
       if (label === "Rename") {

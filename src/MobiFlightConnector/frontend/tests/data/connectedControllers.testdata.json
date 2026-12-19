@@ -6,9 +6,16 @@
     "ProductId": "",
     "VendorId": "",
     "Type": "MobiFlight",
-    "Connected": true,
+    "ConnectionStatus": "Detected",
     "ImageUrl": null,
-    "certified": false
+    "certified": false,
+    "Devices": [
+      {
+        "Name": "1",
+        "Label": "Button 1",
+        "Type": "Button"
+      }
+    ]
   },
   {
     "Name": "Alpha Flight Controls Lite",
@@ -17,20 +24,68 @@
     "ProductId": "",
     "VendorId": "",
     "Type": "Joystick",
-    "Connected": true,
+    "ConnectionStatus": "Detected",
     "ImageUrl": null,
-    "certified": false
+    "certified": false,
+    "Devices": [
+      {
+        "Name": "1",
+        "Label": "Button 1",
+        "Type": "Button"
+      }
+    ]
   },
   {
-    "Name": "Bravo Controls Throttle",
+    "Name": "Bravo Throttle Quadrant",
     "Serial": "JS-87654321",
     "Vendor": "Honeycomb",
     "ProductId": "",
     "VendorId": "",
     "Type": "Joystick",
-    "Connected": true,
+    "ConnectionStatus": "Detected",
     "ImageUrl": null,
-    "certified": false
+    "certified": false,
+    "Devices": [
+      {
+        "Name": "1",
+        "Label": "Button 1",
+        "Type": "Button"
+      },
+      {
+        "Name": "Button 21",
+        "Label": "Mode - ALT",
+        "Type": "Button"
+      },
+      {
+        "Name": "12",
+        "Label": "Button 12",
+        "Type": "Button"
+      },
+      {
+        "Name": "2",
+        "Label": "Button 2",
+        "Type": "Button"
+      },
+      {
+        "Name": "11",
+        "Label": "Button 11",
+        "Type": "Button"
+      },
+      {
+        "Label": "AP Mode - HDG",
+        "Id": "AP.hdg",
+        "Byte": 1,
+        "Bit": 0,
+        "Type": "Output"
+      },
+      {
+        "Label": "AP Display - HDG",
+        "Id": "AP.display.hdg",
+        "Byte": 1,
+        "Bit": 1,
+        "Type": "LcdDisplay"
+      }
+    ]
   },
   {
     "Name": "Throttle B",
@@ -39,9 +94,16 @@
     "ProductId": "",
     "VendorId": "",
     "Type": "Midi",
-    "Connected": true,
+    "ConnectionStatus": "Detected",
     "ImageUrl": null,
-    "certified": false
+    "certified": false,
+    "Devices": [
+      {
+        "Name": "1",
+        "Label": "Button 1",
+        "Type": "Button"
+      }
+    ]
   },
   {
     "Name": "miniCOCKPIT miniFCU",
@@ -50,9 +112,16 @@
     "ProductId": "",
     "VendorId": "",
     "Type": "Joystick",
-    "Connected": true,
+    "ConnectionStatus": "Detected",
     "ImageUrl": null,
-    "certified": false
+    "certified": false,
+    "Devices": [
+      {
+        "Name": "1",
+        "Label": "Button 1",
+        "Type": "Button"
+      }
+    ]
   },
   {
     "Name": "MFG Crosswind V2/3",
@@ -61,9 +130,16 @@
     "ProductId": "",
     "VendorId": "",
     "Type": "Joystick",
-    "Connected": true,
+    "ConnectionStatus": "Detected",
     "ImageUrl": null,
-    "certified": false
+    "certified": false,
+    "Devices": [
+      {
+        "Name": "1",
+        "Label": "Button 1",
+        "Type": "Button"
+      }
+    ]
   },
   {
     "Name": "Octavi",
@@ -72,8 +148,15 @@
     "ProductId": "",
     "VendorId": "",
     "Type": "Joystick",
-    "Connected": true,
+    "ConnectionStatus": "Detected",
     "ImageUrl": null,
-    "certified": false
+    "certified": false,
+    "Devices": [
+      {
+        "Name": "1",
+        "Label": "Button 1",
+        "Type": "Button"
+      }
+    ]
   }
 ]

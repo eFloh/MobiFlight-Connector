@@ -2,49 +2,48 @@ import {
   InlineEditLabel,
   InlineEditLabelRef,
 } from "@/components/InlineEditLabel"
-import { publishOnMessageExchange } from "@/lib/hooks/appMessage"
+import messageExchange from "@/lib/messageExchange"
 import { CommandUpdateConfigItem } from "@/types/commands"
 import { IConfigItem } from "@/types/config"
 import { Row } from "@tanstack/react-table"
 import { useRef, useEffect } from "react"
-import { useRowInteraction } from "@/lib/hooks/useRowInteraction"
+import { useContext } from "react"
+import { ConfigItemTableContext } from "../ConfigItemTableContext"
 
 interface ConfigItemTableNameCellProps {
   row: Row<IConfigItem>
 }
 function ConfigItemTableNameCell({ row }: ConfigItemTableNameCellProps) {
-  const { publish } = publishOnMessageExchange()
-  const { registerNameEdit } = useRowInteraction()
+  const { publish } = messageExchange
+  const tableContext = useContext(ConfigItemTableContext)
   const inlineEditRef = useRef<InlineEditLabelRef>(null)
 
   const item = row.original as IConfigItem
   const label = item.Name
 
-  // Register the edit function with the context
   useEffect(() => {
-    if (inlineEditRef.current) {
-      registerNameEdit(() => {
-        inlineEditRef.current?.startEditing()
-      })
-    }
-  }, [registerNameEdit])
+    const startEditing = () => inlineEditRef.current?.startEditing()
+    tableContext?.registerNameEdit(item.GUID, startEditing)
 
-  const saveChanges = (label: string) => {
-    const updatedItem = { ...item, Name: label }
+    return () => tableContext?.registerNameEdit(item.GUID, null)
+  }, [item.GUID, tableContext])
+
+  const saveChanges = (newName: string) => {
+    if (newName === item.Name) return
     publish({
       key: "CommandUpdateConfigItem",
-      payload: { item: updatedItem },
+      payload: { item: { ...item, Name: newName }, change: "rename" },
     } as CommandUpdateConfigItem)
   }
 
   return (
     <InlineEditLabel
-          ref={inlineEditRef}
-          labelClassName="max-w-full inline-block truncate group-[.is-first-drag-item]/row:hidden py-1"
-          inputClassName="py-0"
-          value={label}
-          onSave={saveChanges}
-        />
+      ref={inlineEditRef}
+      labelClassName="max-w-full inline-block truncate group-[.is-first-drag-item]/row:hidden py-1"
+      inputClassName="py-0"
+      value={label}
+      onSave={saveChanges}
+    />
   )
 }
 

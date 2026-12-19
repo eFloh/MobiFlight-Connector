@@ -1,9 +1,11 @@
 ﻿using HidSharp;
-using MobiFlight.Config;
+using MobiFlight.Base;
+using MobiFlight.Firmware;
 using SharpDX.DirectInput;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using JoystickState = MobiFlight.Joysticks.JoystickState;
 
 namespace MobiFlight
 {
@@ -30,11 +32,18 @@ namespace MobiFlight
         protected readonly SharpDX.DirectInput.Joystick DIJoystick;
         protected readonly JoystickDefinition Definition;
 
-        private HidDevice Device;
+        // Issue 3677: DIJoystick.Information calls GetDeviceInfo (registry reads) on every access; read it once.
+        private readonly DeviceInstance _deviceInstance;
+
+        protected HidStream Stream;
+        protected HidDevice Device;
         protected bool RequiresOutputUpdate = false;
+
+        // true while the device may show values that Stop() has to clear;
+        // starts true because a fresh device may still show stale data
+        private bool _outputsDirty = true;
         private object StateLock = new object();
         protected JoystickState State = null;
-        private HidStream Stream;
 
         /// <summary>
         /// This map defines how a usageId maps to a JoystickState property name.
@@ -69,17 +78,17 @@ namespace MobiFlight
 
         public virtual string Name
         {
-            get { return DIJoystick?.Information.InstanceName; }
+            get { return _deviceInstance?.InstanceName; }
         }
 
         public virtual string Serial
         {
-            get { return SerialPrefix + DIJoystick.Information.InstanceGuid; }
+            get { return SerialPrefix + _deviceInstance.InstanceGuid; }
         }
 
         public SharpDX.DirectInput.DeviceType Type
         {
-            get { return DIJoystick.Information.Type; }
+            get { return _deviceInstance.Type; }
         }
 
         public Capabilities Capabilities
@@ -94,6 +103,7 @@ namespace MobiFlight
         {
             this.DIJoystick = joystick;
             this.Definition = definition;
+            this._deviceInstance = joystick?.Information;
         }
 
         protected virtual void EnumerateDevices()
@@ -105,7 +115,6 @@ namespace MobiFlight
                 bool IsAxis = (device.ObjectId.Flags & DeviceObjectTypeFlags.AbsoluteAxis) > 0;
                 bool IsButton = (device.ObjectId.Flags & DeviceObjectTypeFlags.Button) > 0;
                 bool IsPOV = (device.ObjectId.Flags & DeviceObjectTypeFlags.PointOfViewController) > 0;
-
 
                 if (IsAxis && Axes.Count < DIJoystick.Capabilities.AxeCount)
                 {
@@ -160,6 +169,13 @@ namespace MobiFlight
         {
             String name = device.Name;
 
+            AddPovSwitchWithName(name);
+
+            LogInputAdded(device, name);
+        }
+
+        protected virtual void AddPovSwitchWithName(string name)
+        {
             POV.Add(new JoystickDevice() { Name = $"{PovPrefix} {name}U", Label = $"{name} (↑)", Type = DeviceType.Button, JoystickDeviceType = JoystickDeviceType.POV });
             POV.Add(new JoystickDevice() { Name = $"{PovPrefix} {name}UR", Label = $"{name} (↗)", Type = DeviceType.Button, JoystickDeviceType = JoystickDeviceType.POV });
             POV.Add(new JoystickDevice() { Name = $"{PovPrefix} {name}R", Label = $"{name} (→)", Type = DeviceType.Button, JoystickDeviceType = JoystickDeviceType.POV });
@@ -168,16 +184,16 @@ namespace MobiFlight
             POV.Add(new JoystickDevice() { Name = $"{PovPrefix} {name}DL", Label = $"{name} (↙)", Type = DeviceType.Button, JoystickDeviceType = JoystickDeviceType.POV });
             POV.Add(new JoystickDevice() { Name = $"{PovPrefix} {name}L", Label = $"{name} (←)", Type = DeviceType.Button, JoystickDeviceType = JoystickDeviceType.POV });
             POV.Add(new JoystickDevice() { Name = $"{PovPrefix} {name}UL", Label = $"{name} (↖)", Type = DeviceType.Button, JoystickDeviceType = JoystickDeviceType.POV });
-            LogInputAdded(device, name);
         }
 
+        [System.Diagnostics.Conditional("DEBUG")]
         protected void LogInputAdded(DeviceObjectInstance device, string label)
         {
             int offset = device.Offset;
             int usage = device.Usage;
             ObjectAspect aspect = device.Aspect;
             String name = device.Name;
-            Log.Instance.log($"Added {DIJoystick.Information.InstanceName} Aspect: {aspect} Offset: {offset} Usage: {usage} Button: {name} Label: {label}.", LogSeverity.Debug);
+            Log.Instance.log($"Added {_deviceInstance.InstanceName} Aspect: {aspect} Offset: {offset} Usage: {usage} Button: {name} Label: {label}.", LogSeverity.Debug);
         }
 
         protected void LogAddInputError(DeviceObjectInstance device, string label, string errmsg)
@@ -186,7 +202,7 @@ namespace MobiFlight
             int usage = device.Usage;
             ObjectAspect aspect = device.Aspect;
             String name = device.Name;
-            Log.Instance.log($"{errmsg}: {DIJoystick.Information.InstanceName} Aspect: {aspect} Offset: {offset} Usage: {usage} Axis: {name} Label: {label}.", LogSeverity.Error);
+            Log.Instance.log($"{errmsg}: {_deviceInstance.InstanceName} Aspect: {aspect} Offset: {offset} Usage: {usage} Axis: {name} Label: {label}.", LogSeverity.Error);
         }
 
         public string MapDeviceNameToLabel(string deviceName)
@@ -240,21 +256,21 @@ namespace MobiFlight
             });
         }
 
-        public List<ListItem<IBaseDevice>> GetAvailableDevicesAsListItems()
+        public List<DeviceReference> GetAvailableDevices()
         {
-            List<ListItem<IBaseDevice>> result = new List<ListItem<IBaseDevice>>();
+            List<DeviceReference> result = new List<DeviceReference>();
 
             GetButtonsSorted().ForEach((item) =>
             {
-                result.Add(item.ToListItem());
+                result.Add(item);
             });
             GetAxisSorted().ForEach((item) =>
             {
-                result.Add(item.ToListItem());
+                result.Add(item);
             });
             POV.ForEach((item) =>
             {
-                result.Add(item.ToListItem());
+                result.Add(item);
             });
             return result;
         }
@@ -299,12 +315,27 @@ namespace MobiFlight
             Stream = Device.Open();
         }
 
-        public virtual List<ListItem<IBaseDevice>> GetAvailableOutputDevicesAsListItems()
+        public virtual List<DeviceReference> GetAvailableOutputDevices()
         {
-            List<ListItem<IBaseDevice>> result = new List<ListItem<IBaseDevice>>();
+            var result = new List<DeviceReference>();
             Lights.ForEach((item) =>
             {
-                result.Add(item.ToListItem());
+                
+                if (item.Type == DeviceType.LcdDisplay)
+                {
+                    var deviceCapability = new DeviceCapability
+                    {
+                        Rows = (item as JoystickOutputDisplay)?.Lines,
+                        Columns = (item as JoystickOutputDisplay)?.Cols
+                    };
+                    result.Add(new ControllerDevice() { Name = item.Name, Label = item.Label, Type = DeviceType.LcdDisplay, Capabilities = deviceCapability });
+                    return;
+                }
+
+                // No capabilities for other output devices needed
+                // default outputs are not PWM capable
+                // Name is the label until existing configs are migrated from labels to IDs
+                result.Add(new JoystickOutputDevice() { Name = item.Label, Label = item.Label, Type = item.Type, Byte = item.Byte, Bit = item.Bit });
             });
             return result;
         }
@@ -329,7 +360,7 @@ namespace MobiFlight
             {
                 DIJoystick.Poll();
 
-                JoystickState newState = DIJoystick.GetCurrentState();
+                JoystickState newState = JoystickState.Create(DIJoystick.GetCurrentState());
                 lock (StateLock)
                 {
                     UpdateButtons(newState);
@@ -358,7 +389,6 @@ namespace MobiFlight
             }
         }
 
-
         public JoystickDefinition GetJoystickDefinition()
         {
             return Definition;
@@ -381,14 +411,12 @@ namespace MobiFlight
 
                     OnButtonPressed?.Invoke(this, new InputEventArgs()
                     {
-                        Name = Name,
-                        DeviceId = POV[index].Name,
-                        DeviceLabel = POV[index].Label,
-                        Serial = SerialPrefix + DIJoystick.Information.InstanceGuid.ToString(),
-                        Type = DeviceType.Button,
+                        Controller = new Controller() { Serial = Serial, Name = Name },
+                        Device = new DeviceReference() { Type = POV[index].Type, Name = POV[index].Name, Label = POV[index].Label },
+                        InputType = DeviceType.Button,
                         Value = (int)MobiFlightButton.InputEvent.RELEASE
                     });
-                }
+                }   
                 ;
 
                 if (newValue > -1)
@@ -398,11 +426,9 @@ namespace MobiFlight
 
                     OnButtonPressed?.Invoke(this, new InputEventArgs()
                     {
-                        Name = Name,
-                        DeviceId = POV[index].Name,
-                        DeviceLabel = POV[index].Label,
-                        Serial = SerialPrefix + DIJoystick.Information.InstanceGuid.ToString(),
-                        Type = DeviceType.Button,
+                        Controller = new Controller() { Serial = Serial, Name = Name },
+                        Device = new DeviceReference() { Type = POV[index].Type, Name = POV[index].Name, Label = POV[index].Label },
+                        InputType = DeviceType.Button,
                         Value = (int)MobiFlightButton.InputEvent.PRESS
                     });
                 }
@@ -425,11 +451,9 @@ namespace MobiFlight
                 if (!StateExists() || oldValue != newValue)
                     OnButtonPressed?.Invoke(this, new InputEventArgs()
                     {
-                        Name = Name,
-                        DeviceId = Axes[CurrentAxis].Name,
-                        DeviceLabel = Axes[CurrentAxis].Label,
-                        Serial = Serial,
-                        Type = DeviceType.AnalogInput,
+                        Controller = new Controller() { Name = this.Name, Serial = this.Serial },
+                        Device = new DeviceReference() { Type = Axes[CurrentAxis].Type, Name = Axes[CurrentAxis].Name, Label = Axes[CurrentAxis].Label },
+                        InputType = DeviceType.AnalogInput,
                         Value = newValue
                     });
             }
@@ -441,18 +465,20 @@ namespace MobiFlight
 
             for (int i = 0; i < newState.Buttons.Length; i++)
             {
-                if (!StateExists() || State.Buttons.Length < i || State.Buttons[i] != newState.Buttons[i])
+                var valueDoesntExistInState = !StateExists() || State.Buttons.Length <= i;
+                var valueChanged = valueDoesntExistInState || State.Buttons[i] != newState.Buttons[i];
+
+                if (!valueChanged) continue;
+
+                if (newState.Buttons[i] || StateExists())
                 {
-                    if (newState.Buttons[i] || (State != null))
-                        OnButtonPressed?.Invoke(this, new InputEventArgs()
-                        {
-                            Name = Name,
-                            DeviceId = Buttons[i].Name,
-                            DeviceLabel = Buttons[i].Label,
-                            Serial = Serial,
-                            Type = DeviceType.Button,
-                            Value = newState.Buttons[i] ? 0 : 1
-                        });
+                    OnButtonPressed?.Invoke(this, new InputEventArgs()
+                    {
+                        Controller = new Controller() { Name = this.Name, Serial = this.Serial },
+                        Device = new DeviceReference() { Type = Buttons[i].Type, Name = Buttons[i].Name, Label = Buttons[i].Label },
+                        InputType = DeviceType.Button,
+                        Value = newState.Buttons[i] ? 0 : 1
+                    });
                 }
             }
         }
@@ -482,7 +508,13 @@ namespace MobiFlight
             return UsageMap[usage];
         }
 
-        public virtual void SetOutputDeviceState(string name, byte state)
+        public void SetOutputDeviceState(string name, byte state)
+        {
+            _outputsDirty = true;
+            OnSetOutputDeviceState(name, state);
+        }
+
+        protected virtual void OnSetOutputDeviceState(string name, byte state)
         {
             foreach (var light in Lights)
             {
@@ -495,7 +527,13 @@ namespace MobiFlight
             }
         }
 
-        public virtual void SetLcdDisplay(string address, string value)
+        public void SetLcdDisplay(string address, string value)
+        {
+            _outputsDirty = true;
+            OnSetLcdDisplay(address, value);
+        }
+
+        protected virtual void OnSetLcdDisplay(string address, string value)
         {
             var display = Lights.Find(l => l.Name == address) as JoystickOutputDisplay;
             if (display == null) return;
@@ -505,7 +543,6 @@ namespace MobiFlight
             RequiresOutputUpdate = true;
             display.Text = value;
         }
-
 
         public virtual IEnumerable<DeviceType> GetConnectedOutputDeviceTypes()
         {
@@ -564,7 +601,16 @@ namespace MobiFlight
             // means to show a message to an user.
         }
 
-        public virtual void Stop()
+        public void Stop()
+        {
+            // avoid flooding the device with stop commands when nothing was sent since the last stop
+            if (!_outputsDirty) return;
+            _outputsDirty = false;
+
+            OnStop();
+        }
+
+        protected virtual void OnStop()
         {
             foreach (var light in Lights)
             {
@@ -584,6 +630,15 @@ namespace MobiFlight
             DIJoystick?.Unacquire();
             OnDisconnected?.Invoke(this, null);
 
+        }
+
+        public List<DeviceReference> GetConnectedInputDevices()
+        {
+            var result = new List<DeviceReference>();
+            result.AddRange(Buttons);
+            result.AddRange(Axes);
+            result.AddRange(POV);
+            return result;
         }
     }
 }

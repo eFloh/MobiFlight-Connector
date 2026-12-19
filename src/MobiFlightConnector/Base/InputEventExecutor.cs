@@ -50,35 +50,73 @@ namespace MobiFlight.Execution
             inputCache.Clear();
         }
 
-        public Dictionary<string, IConfigItem> Execute(InputEventArgs e, bool isStarted)
+        public Dictionary<string, IConfigItem> Execute(InputEventArgs inputEvent, bool isStarted)
         {
             var updatedValues = new Dictionary<string, IConfigItem>();
-            string inputKey = CreateInputKey(e);            
-            var msgEventLabel = e.GetMsgEventLabel();
+            string inputKey = CreateInputKey(inputEvent);
 
             if (!inputCache.ContainsKey(inputKey))
             {
-                inputCache[inputKey] = GetMatchingInputConfigs(e);
+                inputCache[inputKey] = GetMatchingInputConfigs(inputEvent);
             }
 
             if (inputCache[inputKey].Count == 0)
-            {                
+            {
                 return updatedValues;
             }
 
             var cacheCollection = CreateCacheCollection();
 
-            if (!isStarted)
-            {
-                Log.Instance.log($"{msgEventLabel} skipping, MobiFlight not running.", LogSeverity.Warn);
-                return updatedValues;
-            }
-
             foreach (var cfg in inputCache[inputKey])
             {
+                var e = inputEvent.CloneWithLabel();
+                // A HOLD/REPEAT/LONG_RELEASE only applies to a config whose own delay produced it.
+                if (cfg.button != null && !cfg.button.MatchesSyntheticDelay(e))
+                {
+                    continue;
+                }
+
+                string dispatchedLabel;
+                string logLabel;
+                double dispatchedNumericValue = e.Value;
+                if (e.InputType == DeviceType.Button && cfg.button != null)
+                {
+                    var dispatchedValue = cfg.button.ResolveDispatchedEvent(e);
+                    dispatchedLabel = e.GetEventActionLabel((int)dispatchedValue);
+                    logLabel = AppendSyntheticDelay(dispatchedLabel, dispatchedValue, e, cfg.button);
+                    dispatchedNumericValue = (int)dispatchedValue;
+                }
+                else
+                {
+                    dispatchedLabel = e.GetEventActionLabel();
+                    logLabel = dispatchedLabel;
+                }
+
+                var hasMatchingAction = cfg.GetInputAction(e) != null;
+
+                var isSyntheticEvent = e.SyntheticDelayMs.HasValue;
+                if (!hasMatchingAction && isSyntheticEvent)
+                {
+                    continue;
+                }
+
+                var cfgEventLabel = $"{e.Controller.Name} => {e.Device.Label} => {logLabel}";
+
+                if (!isStarted)
+                {
+                    if (hasMatchingAction)
+                    {
+                        Log.Instance.log($"{cfgEventLabel} => Skipping \"{cfg.Name}\", MobiFlight not running.", LogSeverity.Warn);
+                    }
+                    continue;
+                }
+
                 if (!cfg.Active)
                 {
-                    Log.Instance.log($"{msgEventLabel} => Skipping inactive config \"{cfg.Name}\".", LogSeverity.Warn);
+                    if (hasMatchingAction)
+                    {
+                        Log.Instance.log($"{cfgEventLabel} => Skipping inactive config \"{cfg.Name}\".", LogSeverity.Warn);
+                    }
                     continue;
                 }
 
@@ -86,16 +124,48 @@ namespace MobiFlight.Execution
                 {
                     if (!CheckPreconditions(cfg))
                     {
-                        Log.Instance.log($"{msgEventLabel} => Preconditions not satisfied for \"{cfg.Name}\".", LogSeverity.Debug);
+                        if (hasMatchingAction)
+                        {
+                            Log.Instance.log($"{cfgEventLabel} => Preconditions not satisfied for \"{cfg.Name}\".", LogSeverity.Debug);
+                        }
                         continue;
                     }
 
-                    Log.Instance.log($"{e.Name} => Executing \"{cfg.Name}\". ({e.GetEventActionLabel()})", LogSeverity.Info);
-
-                    cfg.RawValue = e.GetEventActionLabel();
-                    cfg.Value = " ";
+                    cfg.RawValue = dispatchedLabel;
+                    cfg.Value = dispatchedNumericValue.ToString();
                     updatedValues[cfg.GUID] = cfg;
+
+                    if (!hasMatchingAction)
+                    {
+                        continue;
+                    }
+
+                    Log.Instance.log($"{e.Controller.Name} => Executing \"{cfg.Name}\". ({logLabel})", LogSeverity.Info);
+
                     var references = ResolveReferences(cfg.ConfigRefs);
+                    var modifiableValue = new ConnectorValue()
+                    {
+                        type = FSUIPCOffsetType.Float,
+                        Float64 = dispatchedNumericValue,
+                    };
+
+                    try
+                    {
+                        foreach (var modifier in cfg.Modifiers.Items.Where(m => m.Active))
+                        {
+                            modifiableValue = modifier.Apply(modifiableValue, references);
+                        }
+
+                        cfg.Value = modifiableValue.ToString();
+                        e.Value = modifiableValue.Float64;
+                        e.StrValue = modifiableValue.type == FSUIPCOffsetType.String ? modifiableValue.String : null;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Instance.log($"Transform error ({cfg.Name}): {ex.Message}", LogSeverity.Error);
+                        cfg.Status[ConfigItemStatusType.Modifier] = ex.Message;
+                    }
+
                     cfg.execute(cacheCollection, e, references);
                 }
                 catch (Exception ex)
@@ -110,12 +180,53 @@ namespace MobiFlight.Execution
 
         private string CreateInputKey(InputEventArgs e)
         {
-            var result = e.Serial + e.Type + e.DeviceId;
-            if (e.ExtPin.HasValue)
-            {
-                result += e.ExtPin.Value.ToString();
-            }
+            var result = e.Controller.Serial + e.Device.Type + e.Device.Name;
             return result;
+        }
+
+        /// <summary>":Nms" suffix for the log only - the configured delay/setting that produced this synthetic event.</summary>
+        private static string AppendSyntheticDelay(string label, MobiFlightButton.InputEvent value, InputEventArgs e, ButtonInputConfig button)
+        {
+            switch (value)
+            {
+                case MobiFlightButton.InputEvent.HOLD:
+                case MobiFlightButton.InputEvent.REPEAT:
+                    return e.SyntheticDelayMs.HasValue ? $"{label}:{e.SyntheticDelayMs}ms" : label;
+                case MobiFlightButton.InputEvent.LONG_RELEASE:
+                    return $"{label}:{button.LongReleaseDelay}ms";
+                default:
+                    return label;
+            }
+        }
+
+        /// <summary>
+        /// The distinct Hold/Repeat delay settings among configs bound to this button - but also,
+        /// implicitly, "should this button be tracked at all." Empty means the generator won't track
+        /// this press (see SyntheticButtonEventGenerator.Observe) - no HOLD/REPEAT ever, AND no
+        /// HeldDurationMs on RELEASE (needed for LONG_RELEASE - see
+        /// ButtonInputConfig.ResolveDispatchedEvent). So a config bound with only onLongRelease (no
+        /// onHold) still needs an entry here to keep the button tracked, even though it contributes
+        /// nothing real to scheduling - it gets the ButtonTimings.NoHold sentinel instead, same as any
+        /// other config with no onHold. Active/precondition gating happens in Execute(), not here -
+        /// this only decides which delays govern this press. No config identity is carried (see
+        /// SyntheticButtonEventGenerator.ResolveTimings) - two configs sharing a delay collapse to one
+        /// entry.
+        /// </summary>
+        public List<ButtonTimings> ResolveButtonTimingsPerConfig(InputEventArgs e)
+        {
+            string inputKey = CreateInputKey(e);
+            if (!inputCache.ContainsKey(inputKey))
+            {
+                inputCache[inputKey] = GetMatchingInputConfigs(e);
+            }
+
+            return inputCache[inputKey]
+                .Where(cfg => cfg.button != null && (cfg.button.onHold != null || cfg.button.onLongRelease != null))
+                .Select(cfg => cfg.button.onHold != null
+                    ? new ButtonTimings(cfg.button.HoldDelay, cfg.button.RepeatDelay)
+                    : new ButtonTimings(ButtonTimings.NoHold, 0))
+                .Distinct()
+                .ToList();
         }
 
         private List<InputConfigItem> GetMatchingInputConfigs(InputEventArgs e)
@@ -130,12 +241,6 @@ namespace MobiFlight.Execution
                     if (cfg == null) continue;
 
                     if (!MatchesControllerAndDeviceName(cfg, e))
-                        continue;
-
-                    if (ShouldSkipDueToInputShiftRegisterPinMismatch(cfg, e))
-                        continue;
-
-                    if (ShouldSkipDueToInputMultiplexerPinMismatch(cfg, e))
                         continue;
 
                     result.Add(cfg);
@@ -155,45 +260,19 @@ namespace MobiFlight.Execution
             if (cfg.Controller == null)
                 return false;
 
-            bool serialMatches = cfg.Controller.Serial == e.Serial;
+            bool serialMatches = cfg.Controller.Serial == e.Controller.Serial;
             if (!serialMatches)
                 return false;
 
-            bool deviceNameMatches = cfg.DeviceName == e.DeviceId;
-            
+            bool deviceNameMatches = cfg.Device.Name == e.Device.Name;
+
             // For backward compatibility we have to make this check
             // because we used to have the label in the config
             // but now we want to store the internal button identifier
             // so that the label can change any time without breaking the config
-            bool isJoystickWithLabelMatch = Joystick.IsJoystickSerial(cfg.Controller.Serial) && cfg.DeviceName == e.DeviceLabel;
-            
+            bool isJoystickWithLabelMatch = Joystick.IsJoystickSerial(cfg.Controller.Serial) && cfg.Device.Name == e.Device.Label;
+
             return deviceNameMatches || isJoystickWithLabelMatch;
-        }
-
-        internal static bool ShouldSkipDueToInputShiftRegisterPinMismatch(InputConfigItem cfg, InputEventArgs e)
-        {
-            // Input shift registers have an additional check to see if the pin that changed matches the pin
-            // assigned to the row. If not just skip this row. Without this every row that uses the input shift register
-            // would get added to the input cache and fired even though the pins don't match.
-            // Only perform this check if the config's DeviceType is actually InputShiftRegister
-            bool isButtonEvent = e.Type == DeviceType.Button;
-            bool isInputShiftRegisterConfig = cfg.DeviceType == InputConfigItem.TYPE_INPUT_SHIFT_REGISTER;
-            bool hasInputShiftRegisterConfig = cfg.inputShiftRegister != null;
-            bool pinMismatch = cfg.inputShiftRegister?.ExtPin != e.ExtPin;
-
-            return isButtonEvent && isInputShiftRegisterConfig && hasInputShiftRegisterConfig && pinMismatch;
-        }
-
-        internal static bool ShouldSkipDueToInputMultiplexerPinMismatch(InputConfigItem cfg, InputEventArgs e)
-        {
-            // Similarly for digital input Multiplexer
-            // Only perform this check if the config's DeviceType is actually InputMultiplexer
-            bool isButtonEvent = e.Type == DeviceType.Button;
-            bool isInputMultiplexerConfig = cfg.DeviceType == InputConfigItem.TYPE_INPUT_MULTIPLEXER;
-            bool hasInputMultiplexerConfig = cfg.inputMultiplexer != null;
-            bool pinMismatch = cfg.inputMultiplexer?.DataPin != e.ExtPin;
-
-            return isButtonEvent && isInputMultiplexerConfig && hasInputMultiplexerConfig && pinMismatch;
         }
 
         private bool CheckPreconditions(InputConfigItem cfg)

@@ -8,6 +8,21 @@ namespace MobiFlight.Monitors
 {
     public class SerialPortMonitor : DeviceMonitor
     {
+        private static readonly Regex VendorAndProductIdPattern = new(@"VID_(?<vid>[0-9A-F]{4})[&+]PID_(?<pid>[0-9A-F]{4})", RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Extracts the USB vendor and product id from a hardware id like "VID_1B4F&amp;PID_9206&amp;REV_0100&amp;MI_00"
+        /// or, for FTDI chips, "VID_0403+PID_6001+A50285BI".
+        /// </summary>
+        /// <returns>Both ids in upper case, e.g. ("1B4F", "9206"), or nulls if the hardware id has none.</returns>
+        public static (string VendorId, string ProductId) GetVendorAndProductId(string hardwareId)
+        {
+            var match = VendorAndProductIdPattern.Match(hardwareId ?? "");
+            if (!match.Success) return (null, null);
+
+            return (match.Groups["vid"].Value.ToUpperInvariant(), match.Groups["pid"].Value.ToUpperInvariant());
+        }
+
         /// <summary>
         /// Uses WMI to retrieve property data from a ManagementObject.
         /// </summary>
@@ -40,7 +55,7 @@ namespace MobiFlight.Monitors
 
         /// <summary>
         /// Many Arduinos (mostly Nanos, but also some Megas) have a bad CH340 chip that
-        /// doesn't work properly with Windows 11 drivers after Feburary, 2023. This method
+        /// doesn't work properly with Windows 11 drivers after February, 2023. This method
         /// checks the name returned from the chip to see if it is the garbled name
         /// from the bad chip and returns true if it is.
         /// </summary>
@@ -139,7 +154,7 @@ namespace MobiFlight.Monitors
                         continue;
                     }
 
-                    // Safety check to ensure duplicate entires in the registry don't result in duplicate entires in the list.
+                    // Safety check to ensure duplicate entries in the registry don't result in duplicate entries in the list.
                     if (result.Any(p => p.Name == portName))
                     {
                         //Log.Instance.log($"Duplicate entry for port: {board.Info.FriendlyName} {portName}.", LogSeverity.Error);

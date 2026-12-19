@@ -17,6 +17,23 @@
     "Error": {
       "FallbackTitle": "Ooops... irgendwas ist schief gelaufen!",
       "Unknown": "Ein unbekannter Fehler ist aufgetreten."
+    },
+    "ComboBox": {
+      "NoOptions": "Keine Optionen.",
+      "Placeholder": "Auswählen...",
+      "SearchPlaceholder": "Suchen..."
+    },
+    "Copy": "Kopieren",
+    "Paste": "Einfügen",
+    "NewFeature": "Neu",
+    "Close": "Schließen",
+    "FacetedFilter": {
+      "Selected": "{{items}} ausgewählt",
+      "Clear": "Filter zurücksetzen",
+      "NoResultsFound": "Keine Ergebnisse gefunden."
+    },
+    "Filter": {
+      "All": "Alle"
     }
   },
   "MainMenu": {
@@ -30,6 +47,10 @@
       "RecentProjects.None": "Keine Projekte vorhanden",
       "Exit": "Beenden"
     },
+    "Edit": {
+      "Label": "Bearbeitung",
+      "Undo": "Rückgängig"
+    },
     "View": {
       "Label": "Ansicht",
       "Zoom": {
@@ -41,6 +62,10 @@
           "In": "Strg++",
           "Out": "Strg+-"
         }
+      },
+      "Log": {
+        "Show": "Logs anzeigen",
+        "Hide": "Logs ausblenden"
       }
     },
     "Extras": {
@@ -49,6 +74,7 @@
       "MSFS.ReinstallWASMModule": "WASM-Modul neu installieren",
       "CopyLogs": "Logs in die Zwischenablage kopieren",
       "ControllerBindings": "Controller-Zuordnungen",
+      "ManageControllers": "Controller Verwaltung",
       "Settings": "Einstellungen"
     },
     "Help": {
@@ -68,15 +94,16 @@
     "Stepper": "Schrittmotor",
     "Servo": "Servo",
     "LcdDisplay": "LCD Display",
-    "ShiftRegister": "Output Shift Register",
+    "ShiftRegister": "Ausgabe-Schieberegister",
     "CustomDevice": "Custom Device",
-    "InputShiftRegister": "Input Shift Register",
+    "InputShiftRegister": "Eingabe-Schieberegister",
+    "InputMultiplexer": "Eingabe-Multiplexer",
     "Button": "Schalter",
     "Encoder": "Enkoder",
     "AnalogInput": "Analoger Eingang",
     "-": "nicht verwendet",
-    "OutputConfigItem": "Ausgabe Konfiguration",
-    "InputConfigItem": "Eingabe Konfiguration",
+    "OutputConfigItem": "Ausgabe-Konfiguration",
+    "InputConfigItem": "Eingabe-Konfiguration",
     "InputAction": "Input Action"
   },
   "Project": {
@@ -88,7 +115,9 @@
       "Merge": "Aus anderem Projekt",
       "Rename": "Umbenennen",
       "Remove": "Entfernen",
-      "Export": "Exportieren"
+      "Export": "Exportieren",
+      "MoveLeft": "Nach links verschieben",
+      "MoveRight": "Nach rechts verschieben"
     },
     "Toolbar": {
       "Save": {
@@ -96,7 +125,8 @@
         "NoChanges": "Keine Änderungen zum Speichern",
         "Success": "Erfolgreich gespeichert"
       },
-      "Settings": "Einstellungen"
+      "Settings": "Einstellungen",
+      "Reload": "Von Festplatte neu laden"
     },
     "Execution": {
       "AutoRun": {
@@ -182,18 +212,31 @@
       },
       "Aircraft": {
         "Label": "Flugzeug",
-        "HelpText": "Wähle das Flugzeug für dieses Projekt aus."
+        "HelpText": "Wähle das Flugzeug für dieses Projekt aus.",
+        "Description": "Wähle ein oder mehrere Flugzeuge aus, die für dieses Projekt aktiviert werden sollen. Optionen werden auf die ausgewählten Flugzeuge beschränkt.",
+        "Dialog": {
+          "Title": "Flugzeugeinstellungen",
+          "Description": "Wähle ein oder mehrere Flugzeuge aus, die für dieses Projekt aktiviert werden sollen.",
+          "SelectedAircraft": {
+            "Title": "Ausgewählte Flugzeuge",
+            "Count": "{{count}} ausgewählt",
+            "None": "Keine Flugzeuge ausgewählt. Es wird kein Filter angewendet. Alle Optionen sind verfügbar."
+          },
+          "AvailableAircraft": {
+            "Title": "Verfügbare Flugzeuge",
+            "Count": "{{count}} verfügbar",
+            "None": "Keine Flugzeuge verfügbar."
+          },
+          "SearchPlaceholder": "Flugzeuge suchen...",
+          "NoAircraftFound": "Keine zusätzlichen Flugzeuge verfügbar."
+        },
+        "EditList": "Flugzeugliste bearbeiten",
+        "NotSupported": "Flugzeugauswahl wird für diesen Simulator nicht unterstützt."
       },
       "Buttons": {
         "Create": "Projekt erstellen",
         "Update": "Projekt aktualisieren"
       }
-    },
-    "UnsavedChanges": {
-      "Title": "Ungespeicherte Änderungen",
-      "Description": "Du hast ungespeicherte Änderungen in deinem Projekt. Was möchtest du tun?",
-      "Save": "Jetzt speichern",
-      "Discard": "Änderungen verwerfen"
     }
   },
   "ConfigList": {
@@ -205,10 +248,7 @@
         "ConfigType": "Konfiguration-Typ",
         "Device": "Steuerung",
         "Type": "Gerät",
-        "Name": "Namen",
-        "Selected": "{{items}} ausgewählt",
-        "Clear": "Filter zurücksetzen",
-        "NoResultsFound": "Keine Ergebnisse gefunden."
+        "Name": "Namen"
       },
       "NotSet": "Nicht verwendet",
       "Reset": "Filter zurücksetzen",
@@ -259,6 +299,14 @@
         "DefaultName": "Neue Eingabe-Konfiguration"
       }
     },
+    "ContextMenu": {
+      "Label": "Aktionen",
+      "Edit": "Bearbeiten",
+      "Rename": "Umbenennen",
+      "Delete": "Löschen",
+      "Duplicate": "Duplizieren",
+      "Test": "Testen"
+    },
     "Status": {
       "Precondition": {
         "normal": "Normal",
@@ -286,8 +334,8 @@
         "NotExecuting": "Diese Konfiguration wird nicht getestet."
       },
       "ConfigRef": {
-        "Missing": "Eine oder mehrere referenzierte Konfigurationen fehlen.",
-        "OK": "Alle referenzierten Konfigurationen sind verfügbar."
+        "Missing": "Eine oder mehrere Referenzen fehlen.",
+        "OK": "Alle Referenzen sind verfügbar."
       }
     },
     "Notification": {
@@ -295,6 +343,24 @@
         "Message": "Neue Konfiguration erstellt, aber nicht sichtbar.",
         "Description": "Deine Konfiguration entspricht nicht den aktuellen Filtereinstellungen, daher ist sie in der Liste nicht sichtbar.",
         "Action": "Filter zurücksetzen"
+      }
+    },
+    "History": {
+      "Item": {
+        "Added": "Hinzugefügt",
+        "Duplicated": "Dupliziert",
+        "Deleted": "Gelöscht",
+        "Renamed": "Umbenannt",
+        "Edited": "Bearbeitet",
+        "Toggled": "Aktivierung umgeschaltet",
+        "Moved": "Verschoben"
+      },
+      "Profile": {
+        "Added": "Profil hinzugefügt",
+        "Rename": "Profil umbenannt",
+        "Deleted": "Profil gelöscht",
+        "Merged": "Profile zusammengeführt",
+        "Moved": "Profil verschoben"
       }
     }
   },
@@ -323,6 +389,11 @@
     "ProjectFileLoadError": {
       "Title": "Projekt konnte nicht geladen werden",
       "Description": "Beim Laden ist ein Fehler aufgetreten: {{fileName}} - {{errorMessage}}"
+    },
+    "ConfigListUndoFailed": {
+      "Title": "Rückgängig machen fehlgeschlagen",
+      "Description": "Die Aktion {{action}} konnte nicht rückgängig gemacht werden. Der Verlauf wurde beibehalten. Weitere Informationen findest du im Protokoll.",
+      "UnknownAction": "Unbekannte Aktion"
     }
   },
   "Startup": {
@@ -333,6 +404,11 @@
     "Finished": "Fertig.",
     "Test": {
       "Loading": "Lade..."
+    },
+    "GoldSponsors": {
+      "Description": "Vielen Dank an unsere <gold>Gold-Sponsoren</gold>, dass ihr die Entwicklung von MobiFlight unterstützt.",
+      "LogoAlt": "{{sponsorName}} Logo",
+      "OpenSponsorLink": "{{sponsorName}}-Website öffnen"
     }
   },
   "Feed": {
@@ -348,10 +424,16 @@
   },
   "Dialog": {
     "General": {
+      "GoBack": "Zurück",
       "Cancel": "Abbrechen",
       "Close": "Schließen",
+      "Save": "Speichern",
+      "Done": "Fertig",
       "SaveChanges": "Änderungen speichern",
-      "ApplyChanges": "Änderungen übernehmen"
+      "ApplyChanges": "Änderungen übernehmen",
+      "DiscardChanges": "Änderungen verwerfen",
+      "ResetFilters": "Filter zurücksetzen",
+      "PendingChangesMessage": "Du hast Änderungen gemacht. Wende sie zuerst an, oder klicke auf Abbrechen, um diesen Dialog ohne Speichern zu schließen."
     },
     "ControllerBinding": {
       "Title": "Controller Zuordnungen",
@@ -365,7 +447,51 @@
       },
       "ControllersInProject": "{{count}} Controller im Projekt verwendet",
       "ConnectedControllers": "{{count}} Controller mit PC verbunden",
-      "AllSet": "Alles bereit! Dein Projekt ist vollständig konfiguriert."
+      "AllSet": "Alles bereit! Dein Projekt ist vollständig konfiguriert.",
+      "SelectController": "Controller auswählen",
+      "SearchController": "Controller suchen...",
+      "NoControllerFound": "Kein Controller gefunden."
+    },
+    "History": {
+      "Undo": "Rückgängig",
+      "Title": "Verlauf",
+      "Original": "Ursprung",
+      "ConfigurationChanged": "Konfiguration geändert",
+      "Oldest": "Ältester Zustand",
+      "Current": "Aktueller Zustand",
+      "NameChanged": "Name geändert",
+      "TriggerChanged": "Auslöser geändert",
+      "Precondition": {
+        "Added": "Hinzugefügt",
+        "Removed": "Entfernt",
+        "Changed": "Geändert",
+        "Enabled": "Aktiviert",
+        "Disabled": "Deaktiviert"
+      },
+      "Modifier": {
+        "Added": "Hinzugefügt",
+        "Removed": "Entfernt",
+        "Enabled": "Aktiviert",
+        "Disabled": "Deaktiviert",
+        "ExpressionChanged": "Ausdruck geändert",
+        "Changed": "Geändert"
+      },
+      "Reference": {
+        "Added": "Hinzugefügt",
+        "Removed": "Entfernt",
+        "Enabled": "Enabled",
+        "Disabled": "Aktiviert",
+        "Changed": "Geändert"
+      },
+      "Action": {
+        "TypeChanged": "Aktionstyp geändert",
+        "Changed": "Aktion geändert"
+      }
+    },
+    "UnsavedChanges": {
+      "Title": "Änderungen verwerfen?",
+      "Description": "Sie haben ungespeicherte Änderungen. Möchten Sie diese wirklich verwerfen?",
+      "KeepEditing": "Weiter bearbeiten"
     }
   },
   "Auth": {
@@ -397,6 +523,46 @@
     },
     "Action": {
       "Upgrade": "Upgrade"
+    }
+  },
+  "LogPanel": {
+    "Title": "Log",
+    "Empty": "Warte auf Log-Einträge",
+    "Filter": {
+      "Placeholder": "Log-Einträge filtern...",
+      "NoResults": "Keine Einträge entsprechen dem Filter.",
+      "Clear": "Filter löschen"
+    },
+    "Resume": "Scrolling fortsetzen",
+    "Pause": "Scrolling pausieren",
+    "Close": "Log-Panel schließen"
+  },
+  "About": {
+    "Tabs": {
+      "About": "Über",
+      "Licenses": "Lizenzen"
+    },
+    "Contact": {
+      "Title": "Kontaktmöglichkeiten",
+      "Discord": {
+        "Title": "Discord",
+        "Description": "Tritt unserem Community-Server bei"
+      },
+      "Email": {
+        "Title": "E-Mail",
+        "Description": "info@mobiflight.com"
+      }
+    },
+    "Ecosystem": {
+      "Title": "MobiFlight-Ökosystem"
+    },
+    "Licenses": {
+      "Title": "Bibliotheken & Abhängigkeiten",
+      "Description": "Von MobiFlight Connector verwendete Bibliotheken - Vielen Dank an die Autoren für deren Bereitstellung!"
+    },
+    "Credits": {
+      "Font": "\"BoeingCDULarge font\" von Gijs de Rooij",
+      "ThankYou": "Vielen Dank!"
     }
   }
 }

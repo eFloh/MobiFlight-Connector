@@ -24,6 +24,8 @@ dist-ssr
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
 .idea
 .DS_Store
 *.suo
@@ -38,3 +40,11 @@ dist-ssr
 
 # Playwright local storage and auth state
 tests/.auth/*
+
+# Ignore copilot & co temp folder
+.claude
+
+# Ignore archive files
+*.zip
+*.7z
+*.rar

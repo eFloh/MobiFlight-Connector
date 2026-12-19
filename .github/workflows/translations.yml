@@ -3,7 +3,9 @@ on:
   pull_request:
     branches: [main, hotfix/*]
     paths:
-      # Trigger only when files in the public/locales folder change
+      # Trigger when workflow file or 
+      # files in the public/locales folder change
+      - ".github/workflows/translations.yml"
       - "src/MobiFlightConnector/frontend/public/locales/**"
 
   workflow_dispatch:
@@ -16,8 +18,8 @@ jobs:
       FRONTEND_DIR: src/MobiFlightConnector/frontend
       TMP_DIR: ${{ github.workspace }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
       - name: Install dependencies

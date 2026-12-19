@@ -17,6 +17,23 @@
     "Error": {
       "FallbackTitle": "Ooops... algo pasó que no debería haber pasado!",
       "Unknown": "Ocurrió un error desconocido."
+    },
+    "ComboBox": {
+      "NoOptions": "No hay opciones.",
+      "Placeholder": "Seleccionar...",
+      "SearchPlaceholder": "Buscar..."
+    },
+    "Copy": "Copiar",
+    "Paste": "Pegar",
+    "NewFeature": "Nuevo",
+    "Close": "Cerrar",
+    "FacetedFilter": {
+      "Selected": "{{items}} seleccionados",
+      "Clear": "Borrar filtros",
+      "NoResultsFound": "No se encontraron resultados."
+    },
+    "Filter": {
+      "All": "Todos"
     }
   },
   "MainMenu": {
@@ -30,6 +47,10 @@
       "RecentProjects.None": "No hay proyectos",
       "Exit": "Salir"
     },
+    "Edit": {
+      "Label": "Editar",
+      "Undo": "Deshacer"
+    },
     "View": {
       "Label": "Ver",
       "Zoom": {
@@ -41,14 +62,19 @@
           "In": "Ctrl++",
           "Out": "Ctrl+-"
         }
+      },
+      "Log": {
+        "Show": "Mostrar registro",
+        "Hide": "Ocultar registro"
       }
     },
     "Extras": {
-      "Label" : "Extras",
+      "Label": "Extras",
       "HubHop.DownloadLatestPresets": "Descargar los últimos presets",
       "MSFS.ReinstallWASMModule": "Reinstalar módulo WASM",
       "CopyLogs": "Copiar registros al portapapeles",
       "ControllerBindings": "Vincular controladores",
+      "ManageControllers": "Administrar controladores",
       "Settings": "Configuración"
     },
     "Help": {
@@ -71,6 +97,7 @@
     "ShiftRegister": "Output Shift Register",
     "CustomDevice": "Custom Device",
     "InputShiftRegister": "Input Shift Register",
+    "InputMultiplexer": "Input Multiplexer",
     "Button": "Button",
     "Encoder": "Encoder",
     "AnalogInput": "Analog Input",
@@ -88,7 +115,9 @@
       "Merge": "De otro proyecto",
       "Rename": "Renombrar",
       "Remove": "Remover",
-      "Export": "Exportar"
+      "Export": "Exportar...",
+      "MoveLeft": "Mover a la izquierda",
+      "MoveRight": "Mover a la derecha"
     },
     "Toolbar": {
       "Save": {
@@ -96,7 +125,8 @@
         "NoChanges": "No hay cambios para guardar",
         "Success": "Cambios guardados con éxito"
       },
-      "Settings": "Configuración"
+      "Settings": "Configuración",
+      "Reload": "Recargar desde el disco"
     },
     "Execution": {
       "AutoRun": {
@@ -182,18 +212,31 @@
       },
       "Aircraft": {
         "Label": "Avión",
-        "HelpText": "Selecciona el avión para este proyecto."
+        "HelpText": "Selecciona el avión para este proyecto.",
+        "Description": "Selecciona uno o varios aviones que quieres usar para este proyecto. Las configuraciones predefinidas se limitarán a los aviones seleccionados.",
+        "Dialog": {
+          "Title": "Configuración de Aviones",
+          "Description": "Selecciona uno o varios aviones que quieres usar para este proyecto.",
+          "SelectedAircraft": {
+            "Title": "Aviones Seleccionados",
+            "Count": "{{count}} seleccionados",
+            "None": "No se han seleccionado aviones. No se aplicará ningún filtro. Todas las configuraciones estarán disponibles."
+          },
+          "AvailableAircraft": {
+            "Title": "Aviones Disponibles",
+            "Count": "{{count}} disponibles",
+            "None": "No hay aviones disponibles."
+          },
+          "SearchPlaceholder": "Buscar aviones...",
+          "NoAircraftFound": "No hay aviones adicionales disponibles."
+        },
+        "EditList": "Editar lista de aviones",
+        "NotSupported": "La selección de aviones no existe para este simulador."
       },
       "Buttons": {
         "Create": "Crear proyecto",
         "Update": "Actualizar proyecto"
       }
-    },
-    "UnsavedChanges": {
-      "Title": "Cambios pendientes",
-      "Description": "Tienes cambios pendientes en tu proyecto. ¿Qué te gustaría hacer?",
-      "Save": "Guardar cambios",
-      "Discard": "Descartar cambios"
     }
   },
   "ConfigList": {
@@ -205,10 +248,7 @@
         "ConfigType": "Tipo de configuración",
         "Device": "Controlador",
         "Type": "Dispositivo",
-        "Name": "Nombre",
-        "Selected": "{{items}} seleccionados",
-        "Clear": "Borrar filtros",
-        "NoResultsFound": "No se encontraron resultados."
+        "Name": "Nombre"
       },
       "NotSet": "not set",
       "Reset": "Restablecer filtros",
@@ -259,6 +299,14 @@
         "DefaultName": "Nueva Configuración Input"
       }
     },
+    "ContextMenu": {
+      "Label": "Acciones",
+      "Edit": "Editar",
+      "Rename": "Renombrar",
+      "Delete": "Eliminar",
+      "Duplicate": "Duplicar",
+      "Test": "Probar"
+    },
     "Status": {
       "Precondition": {
         "normal": "Normal",
@@ -296,6 +344,24 @@
         "Description": "Tu configuración no coincide con los filtros actuales, por lo que no es visible en la lista.",
         "Action": "Restablecer filtros"
       }
+    },
+    "History": {
+      "Item": {
+        "Added": "Añadido",
+        "Duplicated": "Duplicado",
+        "Deleted": "Eliminado",
+        "Renamed": "Renombrado",
+        "Edited": "Editado",
+        "Toggled": "Estado de activación cambiado",
+        "Moved": "Movido"
+      },
+      "Profile": {
+        "Added": "Perfil añadido",
+        "Rename": "Perfil renombrado",
+        "Deleted": "Perfil eliminado",
+        "Merged": "Perfiles fusionados",
+        "Moved": "Perfil movido"
+      }
     }
   },
   "Notifications": {
@@ -323,6 +389,11 @@
     "ProjectFileLoadError": {
       "Title": "No se pudo cargar el proyecto",
       "Description": "Ocurrió un error al cargar {{fileName}} - {{errorMessage}}"
+    },
+    "ConfigListUndoFailed": {
+      "Title": "No se pudo deshacer la acción",
+      "Description": "No se pudo deshacer la acción {{action}}. Se ha conservado el historial. Consulta los registros para obtener más información.",
+      "UnknownAction": "Acción desconocida"
     }
   },
   "Startup": {
@@ -333,6 +404,11 @@
     "Finished": "Finalizado.",
     "Test": {
       "Loading": "Cargando..."
+    },
+    "GoldSponsors": {
+      "Description": "Gracias a nuestros <gold>patrocinadores Gold</gold> por impulsar el desarrollo de MobiFlight.",
+      "LogoAlt": "Logotipo de {{sponsorName}}",
+      "OpenSponsorLink": "Abrir el sitio web de {{sponsorName}}"
     }
   },
   "Feed": {
@@ -348,10 +424,16 @@
   },
   "Dialog": {
     "General": {
+      "GoBack": "Volver",
       "Cancel": "Cancelar",
       "Close": "Cerrar",
+      "Save": "Guardar",
+      "Done": "Listo",
       "SaveChanges": "Guardar cambios",
-      "ApplyChanges": "Aplicar cambios"
+      "ApplyChanges": "Aplicar cambios",
+      "DiscardChanges": "Descartar cambios",
+      "ResetFilters": "Borrar filtros",
+      "PendingChangesMessage": "Tienes cambios pendientes. Aplícalos primero o haz clic en Cancelar para cerrar este diálogo sin guardar."
     },
     "ControllerBinding": {
       "Title": "Vincular controladores",
@@ -365,7 +447,51 @@
       },
       "ControllersInProject": "{{count}} controladores usados en el proyecto",
       "ConnectedControllers": "{{count}} controladores conectados a la PC",
-      "AllSet": "¡Todo listo! Tu proyecto está completamente configurado."
+      "AllSet": "¡Todo listo! Tu proyecto está completamente configurado.",
+      "SelectController": "Seleccionar un controlador",
+      "SearchController": "Buscar controlador...",
+      "NoControllerFound": "No se encontró ningún controlador."
+    },
+    "History": {
+      "Undo": "Deshacer",
+      "Title": "Historial",
+      "Original": "Configuración original",
+      "ConfigurationChanged": "Configuración modificada",
+      "Oldest": "Estado más antiguo",
+      "Current": "Estado actual",
+      "NameChanged": "Nombre modificado",
+      "TriggerChanged": "Disparador modificado",
+      "Precondition": {
+        "Added": "Añadido",
+        "Removed": "Eliminado",
+        "Changed": "Modificado",
+        "Enabled": "Activado",
+        "Disabled": "Desactivado"
+      },
+      "Modifier": {
+        "Added": "Añadido",
+        "Removed": "Eliminado",
+        "Enabled": "Activado",
+        "Disabled": "Desactivado",
+        "ExpressionChanged": "Expresión modificada",
+        "Changed": "Modificado"
+      },
+      "Reference": {
+        "Added": "Añadido",
+        "Removed": "Eliminado",
+        "Enabled": "Activado",
+        "Disabled": "Desactivado",
+        "Changed": "Modificado"
+      },
+      "Action": {
+        "TypeChanged": "Tipo de acción modificado",
+        "Changed": "Acción modificada"
+      }
+    },
+    "UnsavedChanges": {
+      "Title": "¿Descartar cambios?",
+      "Description": "Tienes cambios sin guardar. ¿Seguro que quieres descartarlos?",
+      "KeepEditing": "Seguir editando"
     }
   },
   "Auth": {
@@ -375,15 +501,15 @@
       "Profile": "Perfil",
       "ProfileFeatureComingSoon": "próximamente"
     },
-    "Redirect" : {
+    "Redirect": {
       "SignIn": "Redirigiendo a iniciar sesión...",
       "SignOut": "Redirigiendo a cerrar sesión...",
       "CompletingFlow": "Completando proceso...",
       "FlowSuccessful": "¡Éxitoso!"
     },
-    "Notification":{
+    "Notification": {
       "Error": {
-        "Title":"Error en la autenticación",
+        "Title": "Error en la autenticación",
         "Description": "Ocurrió un error durante la autenticación.",
         "ActionCopyToClipboard": "Copiar mensaje"
       }
@@ -397,6 +523,46 @@
     },
     "Action": {
       "Upgrade": "Mejorar plan"
+    }
+  },
+  "LogPanel": {
+    "Title": "Log",
+    "Empty": "Esperando entradas de registro",
+    "Filter": {
+      "Placeholder": "Filtrar entradas de registro...",
+      "NoResults": "No hay entradas que coincidan con el filtro.",
+      "Clear": "Borrar filtros"
+    },
+    "Resume": "Reanudar desplazamiento",
+    "Pause": "Pausar desplazamiento",
+    "Close": "Cerrar panel de registro"
+  },
+  "About": {
+    "Tabs": {
+      "About": "Acerca de",
+      "Licenses": "Licencias"
+    },
+    "Contact": {
+      "Title": "Cómo contactarnos",
+      "Discord": {
+        "Title": "Discord",
+        "Description": "Únete a nuestro servidor de la comunidad"
+      },
+      "Email": {
+        "Title": "Correo electrónico",
+        "Description": "info@mobiflight.com"
+      }
+    },
+    "Ecosystem": {
+      "Title": "Ecosistema de MobiFlight"
+    },
+    "Licenses": {
+      "Title": "Bibliotecas y dependencias",
+      "Description": "Bibliotecas utilizadas por MobiFlight Connector. ¡Gracias a los autores por ponerlas a disposición!"
+    },
+    "Credits": {
+      "Font": "\"BoeingCDULarge font\" por Gijs de Rooij",
+      "ThankYou": "¡Gracias!"
     }
   }
 }

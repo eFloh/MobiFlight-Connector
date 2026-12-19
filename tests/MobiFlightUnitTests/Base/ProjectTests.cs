@@ -1,5 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Newtonsoft.Json;
 using System.IO;
 using System.Linq;
 
@@ -174,6 +175,65 @@ namespace MobiFlight.Base.Tests
 
             string fileContent = File.ReadAllText(outFile);
             Assert.DoesNotContain("\"FilePath\":", fileContent);
+        }
+
+        [TestMethod()]
+        public void SaveFileTest_Should_Use_CustomJsonIgnoreContractResolver()
+        {
+            var o = new Project();
+
+            o.ConfigFiles.Add(new ConfigFile()
+            {
+                EmbedContent = true
+            });
+
+            o.ConfigFiles[0].ConfigItems.Add(new OutputConfigItem()
+            {
+                Source = new VariableSource()
+                {
+                    MobiFlightVariable = new MobiFlightVariable() { Number = 123.456f, Text = "Don't persist me!" }
+                },
+                RawValue = "Don't persist me!",
+                Value = "Don't persist me!",
+                Status = new System.Collections.Generic.Dictionary<ConfigItemStatusType, string> { {
+                       ConfigItemStatusType.Source, "Don't persist me!"
+                    } }
+            });
+
+            string outFile = @"assets\Base\ConfigFile\Json\SaveUse_CustomJsonIgnoreContractResolver_Test.mfproj";
+            o.FilePath = outFile;
+            o.SaveFile();
+
+            string fileContent = File.ReadAllText(outFile);
+            Assert.DoesNotContain("\"Number\": 123.456", fileContent);
+            Assert.DoesNotContain("\"Text\": \"Don't persist me!\"", fileContent);
+            Assert.DoesNotContain("\"RawValue\": \"Don't persist me!\"", fileContent);
+            Assert.DoesNotContain("\"Value\": \"Don't persist me!\"", fileContent);
+            Assert.DoesNotContain("\"Status\": {", fileContent);
+            Assert.DoesNotContain("\"Source\": \"Don't persist me!\"", fileContent);
+
+            // to make sure we don't rely only on correct text formatting (whitespaces might break)
+            // we also deserialize the project and expect default values for the variable
+
+            // Arrange & act
+            var o2 = new Project()
+            {
+                FilePath = outFile
+            };
+            o2.OpenFile();
+
+            var configItem = o2.ConfigFiles[0].ConfigItems[0] as OutputConfigItem;
+            var variableSource = configItem.Source as VariableSource;
+            var newVariable = new MobiFlightVariable();
+            var newConfigItem = new OutputConfigItem();
+
+            // Assert
+            Assert.IsNotNull(variableSource);
+            Assert.AreEqual(newVariable.Number, variableSource.MobiFlightVariable.Number);
+            Assert.AreEqual(newVariable.Text, variableSource.MobiFlightVariable.Text);
+            Assert.AreEqual(newConfigItem.RawValue, configItem.RawValue);
+            Assert.AreEqual(newConfigItem.Value, configItem.Value);
+            Assert.IsTrue(newConfigItem.Status.SequenceEqual(configItem.Status));
         }
 
         [TestMethod()]
@@ -475,6 +535,124 @@ namespace MobiFlight.Base.Tests
 
         #endregion
 
+        #region Export Tests
+
+        [TestMethod()]
+        public void CreateProjectFromConfigFile_ShouldOnlyContainSelectedConfigFile()
+        {
+            // Arrange
+            var configItem = new OutputConfigItem { GUID = System.Guid.NewGuid().ToString(), Name = "Output" };
+            var project = new Project
+            {
+                Name = "Source Project",
+                FilePath = "source.mfproj",
+                Sim = "msfs"
+            };
+            project.Features.FSUIPC = true;
+            project.Aircraft.Add(new AircraftInfo { Name = "A320", Vendor = "Vendor" });
+            project.ConfigFiles.Add(new ConfigFile { Label = "First Profile", EmbedContent = true });
+            project.ConfigFiles.Add(new ConfigFile
+            {
+                Label = "Second Profile",
+                FileName = "second.mcc",
+                EmbedContent = false,
+                ReferenceOnly = true,
+                ConfigItems = { configItem }
+            });
+
+            // Act
+            var exportedProject = project.CreateProjectFromConfigFile(1);
+
+            // Assert
+            Assert.AreEqual("Second Profile", exportedProject.Name);
+            Assert.IsNull(exportedProject.FilePath);
+            Assert.AreEqual("msfs", exportedProject.Sim);
+            Assert.IsTrue(exportedProject.Features.FSUIPC);
+            Assert.AreNotSame(project.Features, exportedProject.Features);
+            Assert.HasCount(1, exportedProject.Aircraft);
+            Assert.AreEqual("A320", exportedProject.Aircraft[0].Name);
+
+            Assert.HasCount(1, exportedProject.ConfigFiles);
+            var exportedConfigFile = exportedProject.ConfigFiles[0];
+            Assert.AreEqual("Second Profile", exportedConfigFile.Label);
+            Assert.IsTrue(exportedConfigFile.EmbedContent, "Exported content must be embedded to be self-contained");
+            Assert.IsFalse(exportedConfigFile.ReferenceOnly);
+            Assert.IsNull(exportedConfigFile.FileName);
+            Assert.HasCount(1, exportedConfigFile.ConfigItems);
+            Assert.AreEqual(configItem.GUID, exportedConfigFile.ConfigItems[0].GUID);
+        }
+
+        [TestMethod()]
+        public void CreateProjectFromConfigFile_ShouldNotModifySourceProject()
+        {
+            // Arrange
+            var project = new Project { Name = "Source Project", FilePath = "source.mfproj" };
+            var configFile = new ConfigFile { Label = "Profile", FileName = "profile.mcc", EmbedContent = false };
+            project.ConfigFiles.Add(configFile);
+
+            // Act
+            project.CreateProjectFromConfigFile(0);
+
+            // Assert
+            Assert.AreEqual("Source Project", project.Name);
+            Assert.AreEqual("source.mfproj", project.FilePath);
+            Assert.HasCount(1, project.ConfigFiles);
+            Assert.AreSame(configFile, project.ConfigFiles[0]);
+            Assert.AreEqual("profile.mcc", configFile.FileName);
+            Assert.IsFalse(configFile.EmbedContent);
+        }
+
+        [TestMethod()]
+        public void CreateProjectFromConfigFile_WithInvalidIndex_ShouldThrowException()
+        {
+            // Arrange
+            var project = new Project();
+            project.ConfigFiles.Add(new ConfigFile { Label = "Profile" });
+
+            // Act & Assert
+            Assert.ThrowsExactly<System.ArgumentOutOfRangeException>(() => project.CreateProjectFromConfigFile(-1));
+            Assert.ThrowsExactly<System.ArgumentOutOfRangeException>(() => project.CreateProjectFromConfigFile(1));
+        }
+
+        [TestMethod()]
+        public void ExportConfigFile_ShouldSaveProjectThatCanBeMerged()
+        {
+            // Arrange
+            var tempFile = Path.Combine(Path.GetTempPath(), $"project_export_test_{System.Guid.NewGuid()}.mfproj");
+            var configItem = new OutputConfigItem { GUID = System.Guid.NewGuid().ToString(), Name = "Output" };
+            var project = new Project { Name = "Source Project", FilePath = "source.mfproj" };
+            project.ConfigFiles.Add(new ConfigFile { Label = "First Profile", EmbedContent = true });
+            project.ConfigFiles.Add(new ConfigFile { Label = "Second Profile", EmbedContent = true, ConfigItems = { configItem } });
+
+            try
+            {
+                // Act
+                project.ExportConfigFile(1, tempFile);
+
+                // Assert
+                Assert.AreEqual("source.mfproj", project.FilePath, "Exporting must not change the current project file");
+
+                var exportedProject = new Project { FilePath = tempFile };
+                exportedProject.OpenFile();
+                Assert.AreEqual("Second Profile", exportedProject.Name);
+                Assert.HasCount(1, exportedProject.ConfigFiles);
+                Assert.AreEqual("Second Profile", exportedProject.ConfigFiles[0].Label);
+                Assert.HasCount(1, exportedProject.ConfigFiles[0].ConfigItems);
+                Assert.AreEqual(configItem.GUID, exportedProject.ConfigFiles[0].ConfigItems[0].GUID);
+
+                var targetProject = new Project();
+                targetProject.ConfigFiles.Add(new ConfigFile { Label = "Existing Profile", EmbedContent = true });
+                targetProject.MergeFromProjectFile(tempFile);
+                Assert.HasCount(2, targetProject.ConfigFiles);
+                Assert.AreEqual("Second Profile", targetProject.ConfigFiles[1].Label);
+            }
+            finally
+            {
+                try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
+            }
+        }
+
+        #endregion
 
         #region ProjectInfo Tests
         [TestMethod()]
@@ -730,6 +908,83 @@ namespace MobiFlight.Base.Tests
             // Assert
             Assert.AreEqual("xplane", project.Sim);
         }
+
+        [TestMethod()]
+        public void DetermineProjectInfos_WithoutInputConfigItems_ShouldStillMaintainProjectSettings()
+        {
+            // Arrange
+            var project = new Project();
+            project.Features.FSUIPC = true;
+            project.Features.ProSim = true;
+
+            // Act
+            project.DetermineProjectInfos();
+
+            // Assert
+            Assert.IsTrue(project.Features.FSUIPC);
+            Assert.IsTrue(project.Features.ProSim);
+        }
+
+        [TestMethod()]
+        public void ProjectInfos_WithFsuipcEnabled_ShouldSerializeCorrectly()
+        {
+            // Arrange
+            var project = new Project();
+            project.Features.FSUIPC = true;
+
+            // Act
+            var json = JsonConvert.SerializeObject(project);
+            var deserializedProject = JsonConvert.DeserializeObject<Project>(json);
+
+            // Assert
+            Assert.IsTrue(deserializedProject.Features.FSUIPC);
+        }
+
+        [TestMethod()]
+        public void ProjectInfos_WithFsuipcDisabled_ShouldSerializeCorrectly()
+        {
+            // Arrange
+            var project = new Project();
+            project.Features.FSUIPC = false;
+
+            // Act
+            var json = JsonConvert.SerializeObject(project);
+            var deserializedProject = JsonConvert.DeserializeObject<Project>(json);
+
+            // Assert
+            Assert.IsFalse(deserializedProject.Features.FSUIPC);
+        }
+
+        [TestMethod()]
+        public void ProjectInfos_WithProSimEnabled_ShouldSerializeCorrectly()
+        {
+            // Arrange
+            var project = new Project();
+            project.Features.ProSim = true;
+
+            // Act
+            var json = JsonConvert.SerializeObject(project);
+            var deserializedProject = JsonConvert.DeserializeObject<Project>(json);
+
+            // Assert
+            Assert.IsTrue(deserializedProject.Features.ProSim);
+        }
+
+        [TestMethod()]
+        public void ProjectInfos_WithProSimDisabled_ShouldSerializeCorrectly()
+        {
+            // Arrange
+            var project = new Project();
+            project.Features.ProSim = false;
+
+            // Act
+            var json = JsonConvert.SerializeObject(project);
+            var deserializedProject = JsonConvert.DeserializeObject<Project>(json);
+
+            // Assert
+            Assert.IsFalse(deserializedProject.Features.ProSim);
+        }
+
         #endregion
 
         [TestMethod()]
@@ -854,7 +1109,6 @@ namespace MobiFlight.Base.Tests
         }
 
         #endregion
-
 
     }
 }

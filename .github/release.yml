@@ -4,6 +4,16 @@ changelog:
       - ignore-for-release-notes
       - dependencies
   categories:
+    - title: Hot fixes 🔥
+      labels:
+        - hotfix
+    - title: Milestones & highlights 🤩
+      labels:
+        - milestone
+        - highlight
+    - title: Breaking Changes ⚠️
+      labels:
+        - breaking
     - title: New Feature 🎉
       labels:
         - feature
@@ -11,13 +21,18 @@ changelog:
       labels:
         - controller
         - hardware
-    - title: Firmware & Profile Updates 🚀
+    - title: Profile Updates 🚀
+      labels:
+        - profile
+    - title: Firmware Updates ⚙️
       labels:
         - firmware
-        - profile
     - title: New UI Language 🌍  
       labels:
         - i18n
+    - title: Performance 👟
+      labels:
+        - performance
     - title: Improvement ✨
       labels:
         - enhancement

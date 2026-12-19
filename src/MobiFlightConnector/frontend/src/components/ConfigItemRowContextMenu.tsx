@@ -10,10 +10,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
-import { publishOnMessageExchange } from "@/lib/hooks/appMessage"
-import { useRowInteraction } from "@/lib/hooks/useRowInteraction"
+import messageExchange from "@/lib/messageExchange"
 import { IConfigItem } from "@/types"
-import { CommandConfigContextMenu } from "@/types/commands"
+import {
+  CommandConfigContextMenu,
+  CommandConfigBulkAction,
+} from "@/types/commands"
 import {
   IconEdit,
   IconPencil,
@@ -21,6 +23,10 @@ import {
   IconCopy,
   IconFlask,
 } from "@tabler/icons-react"
+import { useContext } from "react"
+import { useTranslation } from "react-i18next"
+import { useNavigate } from "react-router"
+import { ConfigItemTableContext } from "./tables/config-item-table/ConfigItemTableContext"
 
 // Shared items — no Radix Content wrapper, just the items themselves
 function MenuItems({
@@ -34,51 +40,53 @@ function MenuItems({
   Label: typeof DropdownMenuLabel | typeof ContextMenuLabel
   Separator: typeof DropdownMenuSeparator | typeof ContextMenuSeparator
 }) {
-  const { publish } = publishOnMessageExchange()
-  const { startNameEdit } = useRowInteraction()
-
+  const { t } = useTranslation()
+  const { publish } = messageExchange
+  const navigate = useNavigate()
+  const context = useContext(ConfigItemTableContext)
   return (
     <>
-      <Label>Actions</Label>
+      <Label>{t("ConfigList.ContextMenu.Label")}</Label>
       <Item
-        onClick={() =>
-          publish({
-            key: "CommandConfigContextMenu",
-            payload: { action: "edit", item },
-          } as CommandConfigContextMenu)
-        }
+        onClick={() => {
+          navigate("/config/" + item.GUID)
+            return
+        }}
       >
         <div className="flex items-center gap-2 [&_svg]:size-4">
           <IconEdit />
-          <span>Edit</span>
+          <span>{t("ConfigList.ContextMenu.Edit")}</span>
         </div>
       </Item>
       <Separator />
-      {/* 
-          using setTimeout makes sure the context menu closes before starting the edit, 
-          otherwise the input won't receive focus sometimes 
+      {/*
+          using setTimeout makes sure the context menu closes before starting the edit,
+          otherwise the input won't receive focus sometimes
        */}
-      <Item onClick={() => setTimeout(() => startNameEdit?.(), 0)}>
+      <Item
+        onClick={() => setTimeout(() => context?.startNameEdit(item.GUID), 0)}
+      >
         <div className="flex items-center gap-2 [&_svg]:size-4">
           <IconPencil />
-          <span>Rename</span>
+          <span>{t("ConfigList.ContextMenu.Rename")}</span>
         </div>
       </Item>
       <Item
         onClick={() =>
           publish({
-            key: "CommandConfigContextMenu",
-            payload: { action: "delete", item },
-          } as CommandConfigContextMenu)
+            key: "CommandConfigBulkAction",
+            payload: { action: "delete", items: [item] },
+          } as CommandConfigBulkAction)
         }
       >
         <div className="flex items-center gap-2 [&_svg]:size-4">
           <IconTrash />
-          <span>Delete</span>
+          <span>{t("ConfigList.ContextMenu.Delete")}</span>
         </div>
       </Item>
       <Item
         onClick={() =>
+          context?.onDuplicate() ||
           publish({
             key: "CommandConfigContextMenu",
             payload: { action: "duplicate", item },
@@ -87,7 +95,7 @@ function MenuItems({
       >
         <div className="flex items-center gap-2 [&_svg]:size-4">
           <IconCopy />
-          <span>Duplicate</span>
+          <span>{t("ConfigList.ContextMenu.Duplicate")}</span>
         </div>
       </Item>
       <Separator />
@@ -101,7 +109,7 @@ function MenuItems({
       >
         <div className="flex items-center gap-2 [&_svg]:size-4">
           <IconFlask />
-          <span>Test</span>
+          <span>{t("ConfigList.ContextMenu.Test")}</span>
         </div>
       </Item>
     </>
@@ -134,7 +142,7 @@ const ConfigItemRowContextMenu = ({
     <DropdownMenuContent
       align="end"
       data-testid="config-item-context-menu"
-      // Prevent setting focus 
+      // Prevent setting focus
       onCloseAutoFocus={(e) => e.preventDefault()}
     >
       <MenuItems

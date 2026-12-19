@@ -5,6 +5,9 @@ using MobiFlight.BrowserMessages.Outgoing;
 using MobiFlight.Execution;
 using MobiFlight.FSUIPC;
 using MobiFlight.InputConfig;
+using MobiFlight.Monitors;
+using MobiFlight.BrowserMessages.Incoming;
+using MobiFlight.BrowserMessages.Outgoing;
 using MobiFlight.ProSim;
 using MobiFlight.Scripts;
 using MobiFlight.SimConnectMSFS;
@@ -14,7 +17,10 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Collections.ObjectModel;
+using MobiFlight.Controllers;
 
 namespace MobiFlight
 {
@@ -57,6 +63,33 @@ namespace MobiFlight
         public event EventHandler SettingsDialogRequested;
         public event EventHandler<Project> OnProjectChanged;
 
+
+        public event EventHandler OnConfigListActionRecorded;
+        public event EventHandler OnConfigListActionUndone;
+        private readonly ConfigListUndoManager _configListUndoManager;
+
+        public void RecordProfileAdded(ConfigFile file, int index)
+        {
+            _configListUndoManager.RecordProfileAdded(file, index);
+        }
+
+        public void RecordProfileMerged(List<ConfigFile> mergedFiles)
+        {
+            _configListUndoManager.RecordProfileMerged(mergedFiles);
+        }
+
+        public void CancelLastProfileMerge()
+        {
+            _configListUndoManager.CancelLastProfileMerge();
+        }
+
+        public void ClearConfigListUndoHistory()
+        {
+            _configListUndoManager.ClearConfigListUndoHistory();
+        }
+
+        public event EventHandler OnConfigListCreationApplied;
+
         /// <summary>
         /// a semaphore to prevent multiple execution of timer callback
         /// </summary>
@@ -79,8 +112,12 @@ namespace MobiFlight
 
         private readonly Timer frontendUpdateTimer = new Timer();
 
+        // test run started from the config wizard, evaluated on every tick
+        private readonly Timer wizardTestTimer = new Timer();
+        private OutputConfigItem wizardTestConfig;
+
         /// <summary>
-        /// This list contains preparsed informations and cached values for the supervised FSUIPC offsets
+        /// This list contains preparsed information and cached values for the supervised FSUIPC offsets
         /// </summary>
         readonly FSUIPCCacheInterface fsuipcCache;
 
@@ -98,9 +135,15 @@ namespace MobiFlight
 #endif
         readonly JoystickManager joystickManager = new JoystickManager();
         readonly MidiBoardManager midiBoardManager = new MidiBoardManager();
-        private readonly Dictionary<ConfigFile, InputEventExecutor> _inputEventExecutors = new Dictionary<ConfigFile, InputEventExecutor>();
+
+        /// <summary>
+        /// Source of controllers seen before; replaceable in unit tests.
+        /// </summary>
+        internal ControllerSettingsStore ControllerSettings { get; set; } = ControllerSettingsStore.Default;
+        private readonly ConcurrentDictionary<ConfigFile, InputEventExecutor> _inputEventExecutors = new ConcurrentDictionary<ConfigFile, InputEventExecutor>();
         readonly InputActionExecutionCache inputActionExecutionCache = new InputActionExecutionCache();
         private ScriptRunner scriptRunner = null;
+        readonly Dictionary<string, double> ScanForInputThreshold = new Dictionary<string, double>();
 
         public List<IConfigItem> ConfigItems
         {
@@ -113,24 +156,36 @@ namespace MobiFlight
         }
 
         private Project _project = new Project();
+
+        private void Project_ProjectChanged(object sender, EventArgs e)
+        {
+            OnProjectChanged?.Invoke(this, Project);
+        }
+
         public Project Project
         {
             get { return _project; }
+
             set
             {
-                if (_project == value) return;
+                if (ReferenceEquals(_project, value))
+                    return;
+
+                ClearConfigListUndoHistory();
+
+                // Unsubscribe from the previous project.
+                _project.ProjectChanged -= Project_ProjectChanged;
+
                 _project = value;
 
-                _project.ProjectChanged += (s, e) =>
-                {
-                    OnProjectChanged?.Invoke(this, Project);
-                };
+                // Subscribe to the new project.
+                _project.ProjectChanged += Project_ProjectChanged;
 
                 OnProjectChanged?.Invoke(this, Project);
             }
         }
 
-        public int ActiveConfigIndex { get; private set; } = 0;
+        public int ActiveConfigIndex { get; internal set; } = 0;
 
         private bool _autoConnectTimerRunning = false;
 
@@ -156,6 +211,11 @@ namespace MobiFlight
             FSUIPCCacheInterface fsuipcCache,
             ProSimCacheInterface proSimCache)
         {
+            // Register the initial project's change notifications.
+            _project.ProjectChanged += Project_ProjectChanged;
+
+            _configListUndoManager = new ConfigListUndoManager(this);
+
             this.xplaneCache = xplaneCache;
             this.simConnectCache = simConnectCache;
             this.fsuipcCache = fsuipcCache;
@@ -196,6 +256,8 @@ namespace MobiFlight
             mobiFlightCache.ModuleConnected += new EventHandler(ModuleCache_ModuleConnected);
             mobiFlightCache.ModuleRemoved += new EventHandler(ModuleCache_ModuleRemoved);
             mobiFlightCache.LookupFinished += new EventHandler(mobiFlightCache_LookupFinished);
+            mobiFlightCache.IgnoredPortDetected += new EventHandler(ModuleCache_IgnoredOrBusyPortDetected);
+            mobiFlightCache.BusyPortDetected += new EventHandler(ModuleCache_IgnoredOrBusyPortDetected);
 
             scriptRunner = new ScriptRunner(joystickManager, this.simConnectCache);
             OnSimAircraftChanged += scriptRunner.OnSimAircraftChanged;
@@ -208,6 +270,8 @@ namespace MobiFlight
 
             autoConnectTimer.Interval = 10000;
             autoConnectTimer.Tick += new EventHandler(AutoConnectTimer_TickAsync);
+
+            wizardTestTimer.Tick += (s, e) => ExecuteWizardTest();
 
             testModeTimer.Tick += new EventHandler(testModeTimer_Tick);
             SetTestModeInterval(Properties.Settings.Default.TestTimerInterval);
@@ -233,6 +297,22 @@ namespace MobiFlight
                 OnMidiBoardConnectedFinished?.Invoke(sender, e);
             };
 
+            // Hold/Repeat/LongRelease delays are per config, not per physical button - collect
+            // every distinct setting across all loaded config files.
+            Func<InputEventArgs, List<ButtonTimings>> resolveButtonTimings = e =>
+            {
+
+                var timings = new List<ButtonTimings>();
+                foreach (var executor in _inputEventExecutors.Values)
+                {
+                    timings.AddRange(executor.ResolveButtonTimingsPerConfig(e));
+                }
+                return timings.Distinct().ToList();
+            };
+            mobiFlightCache.SetButtonTimingsResolver(resolveButtonTimings);
+            joystickManager.SetButtonTimingsResolver(resolveButtonTimings);
+            midiBoardManager.SetButtonTimingsResolver(resolveButtonTimings);
+
             OnProjectChanged += (s, p) =>
             {
                 ActiveConfigIndex = 0;
@@ -257,7 +337,9 @@ namespace MobiFlight
                 connectedControllers.Add(new Controller()
                 {
                     Name = controller.Name,
-                    Serial = controller.Serial
+                    Serial = controller.Serial,
+                    Devices = arcazeCache.GetControllerDevices(controller.Serial)
+                                         .ToList<DeviceReference>()
                 });
             });
 #endif
@@ -267,7 +349,9 @@ namespace MobiFlight
                 connectedControllers.Add(new Controller()
                 {
                     Name = controller.Name,
-                    Serial = controller.Serial
+                    Serial = controller.Serial,
+                    Devices = controller.GetControllerDevices()
+                                        .ToList()
                 });
             });
 
@@ -276,7 +360,10 @@ namespace MobiFlight
                 connectedControllers.Add(new Controller()
                 {
                     Name = controller.Name,
-                    Serial = controller.Serial
+                    Serial = controller.Serial,
+                    Devices = controller.GetConnectedInputDevices()
+                                        .Union(controller.GetAvailableOutputDevices())
+                                        .ToList()
                 });
             });
 
@@ -285,11 +372,105 @@ namespace MobiFlight
                 connectedControllers.Add(new Controller()
                 {
                     Name = controller.Name,
-                    Serial = controller.Serial
+                    Serial = controller.Serial,
+                    Devices = controller.GetAvailableDevices()
+                                        .Union(controller.GetAvailableOutputDevices())
+                                        .ToList<DeviceReference>()
                 });
             });
 
-            MessageExchange.Instance.Publish(new ConnectedControllers() { Controllers = connectedControllers });
+            connectedControllers.ForEach(controller =>
+            {
+                controller.ConnectionStatus = ConnectionStatus.Detected;
+                controller.Enabled = true;
+            });
+
+            // Detected but not in use, e.g. disabled by the user or busy in another application
+            var excludedControllers = joystickManager.GetExcludedJoysticks().Select(js => (js.Name, js.Serial))
+                .Concat(midiBoardManager.GetExcludedMidiBoards().Select(mb => (mb.Name, mb.Serial)))
+                .Select(c => new Controller { Name = c.Name, Serial = c.Serial, ConnectionStatus = ConnectionStatus.Detected, Enabled = false })
+                .ToList();
+
+            // Serial ports without MobiFlight firmware, including ignored ports (issue #1694)
+            var knownControllers = ControllerSettings.GetAll();
+            excludedControllers.AddRange(CreatePortControllers(mobiFlightCache.GetDetectedCompatibleModules().ToList(), knownControllers));
+
+            // Seen before but currently not detected (issue #1694)
+            var detectedSerials = connectedControllers.Concat(excludedControllers).Select(c => c.Serial).ToHashSet();
+            var disconnectedControllers = knownControllers
+                .Where(entry => !detectedSerials.Contains(entry.Key))
+                .Select(entry => new Controller
+                {
+                    Name = entry.Value.Name,
+                    Serial = entry.Key,
+                    Port = SerialNumber.GetPort(entry.Key),
+                    ConnectionStatus = ConnectionStatus.Disconnected,
+                    Enabled = entry.Value.Enabled
+                });
+
+            List<Controller> controllers = [.. connectedControllers, .. excludedControllers, .. disconnectedControllers];
+
+            MessageExchange.Instance.Publish(new ConnectedControllers() { Controllers = controllers });
+        }
+
+        /// <summary>
+        /// Creates the controller list entries for compatible boards without MobiFlight firmware, for ignored ports and for busy ports.
+        /// They have no serial yet, so the port identifies them. An ignored port shows the name of the MobiFlight board
+        /// that was disabled there, as long as the same kind of board is connected to it.
+        /// </summary>
+        internal static List<Controller> CreatePortControllers(IEnumerable<MobiFlightModuleInfo> detectedModules, IReadOnlyDictionary<string, ControllerSettingsEntry> knownControllers)
+        {
+            return detectedModules
+                .Where(m => !m.HasMfFirmware()
+                            // USB drives, e.g. a board in bootloader mode, have no COM port
+                            && (m.Port?.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ?? false))
+                .Select(m => new Controller
+                {
+                    Name = IsLastSeenBoard(knownControllers, m)
+                        ? knownControllers[SerialNumber.CreatePortSerial(m.Port)].Name
+                        : m.Board?.Info?.FriendlyName ?? m.Name,
+                    Serial = SerialNumber.CreatePortSerial(m.Port),
+                    Port = m.Port,
+                    ConnectionStatus = m.ConnectionStatus,
+                    Enabled = m.Type != MobiFlightModule.TYPE_IGNORED
+                })
+                .ToList();
+        }
+
+        private static bool IsLastSeenBoard(IReadOnlyDictionary<string, ControllerSettingsEntry> knownControllers, MobiFlightModuleInfo detectedModule)
+        {
+            if (!knownControllers.TryGetValue(SerialNumber.CreatePortSerial(detectedModule.Port), out var lastSeenBoard)) return false;
+
+            var (vendorId, productId) = SerialPortMonitor.GetVendorAndProductId(detectedModule.HardwareId);
+            return vendorId is not null && lastSeenBoard.VendorId == vendorId && lastSeenBoard.ProductId == productId;
+        }
+
+        /// <summary>
+        /// Enables or disables a MobiFlight board or a compatible board by ignoring its port,
+        /// like "Ignore COM port" in the classic MobiFlight settings (issue #1694)
+        /// </summary>
+        /// <returns><see langword="false"/> if the port of the controller is unknown.</returns>
+        public virtual bool SetSerialPortControllerEnabled(string serial, bool enabled)
+        {
+            var module = SerialNumber.IsPortSerial(serial) ? null : mobiFlightCache.GetModuleBySerial(serial);
+            var port = module?.Port ?? SerialNumber.GetPort(serial);
+
+            if (string.IsNullOrEmpty(port)) return false;
+
+            var portSerial = SerialNumber.CreatePortSerial(port);
+            if (enabled)
+            {
+                ControllerSettings.Remove(portSerial);
+            }
+            else if (module is not null)
+            {
+                var (vendorId, productId) = SerialPortMonitor.GetVendorAndProductId(module.HardwareId);
+                ControllerSettings.RememberIgnoredPort(portSerial, module.Name, vendorId, productId);
+            }
+
+            mobiFlightCache.SetPortIgnored(port, !enabled);
+            PublishConnectedDevices();
+            return true;
         }
 
         private void FrontendUpdateTimer_Execute(object sender, EventArgs e)
@@ -329,80 +510,120 @@ namespace MobiFlight
             }
         }
 
+        /// <summary>
+        /// Restarts HID controller handling so a changed EnableJoystickSupport setting takes effect.
+        /// </summary>
+        public virtual void RestartJoystickManager()
+        {
+            Log.Instance.log($"Restarting HID controller support (enabled: {Properties.Settings.Default.EnableJoystickSupport}).", LogSeverity.Info);
+            joystickManager.Shutdown();
+            StartJoystickManager();
+            // Shutdown raises no event, so the frontend list needs an explicit update
+            PublishConnectedDevices();
+        }
+
+        /// <summary>
+        /// Restarts MIDI controller handling so a changed EnableMidiSupport setting takes effect.
+        /// </summary>
+        public virtual void RestartMidiBoardManager()
+        {
+            Log.Instance.log($"Restarting MIDI controller support (enabled: {Properties.Settings.Default.EnableMidiSupport}).", LogSeverity.Info);
+            midiBoardManager.Shutdown();
+            StartMidiBoardManager();
+            // Shutdown raises no event, so the frontend list needs an explicit update
+            PublishConnectedDevices();
+        }
+
         private void InitializeFrontendSubscriptions()
         {
-            MessageExchange.Instance.Subscribe<CommandUpdateConfigItem>((message) =>
+            // All OnUiThread below: they mutate ConfigItems, which UpdateInputPreconditions() (UI
+            // thread, every 200ms) enumerates bare. Don't unmark without synchronizing ConfigItems first.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandUpdateConfigItem>((message) =>
             {
-                HandleCommandUpdateConfigItem(message.Item);
+                HandleCommandUpdateConfigItem(message.Item, message.Change);
             });
 
-            MessageExchange.Instance.Subscribe<CommandAddConfigItem>((message) =>
+            MessageExchange.Instance.SubscribeOnUiThread<CommandConfigBulkAction>((message) =>
             {
-                IConfigItem item = new OutputConfigItem()
-                {
-                    Source = SourceFactory.Create(Project.ToProjectInfo().Sim)
-                };
-                if (message.Type == "InputConfig")
-                {
-                    item = new InputConfigItem();
-                }
+                if (message.Items == null || message.Items.Count == 0) return;
 
-                item.GUID = Guid.NewGuid().ToString();
-                item.Name = message.Name;
-                item.Active = true;
-                ConfigItems.Add(item);
+                var selectedGuids = new HashSet<string>(
+                    message.Items.Select(item => item.GUID)
+                );
 
-                MessageExchange.Instance.Publish(new ConfigValueFullUpdate(ActiveConfigIndex, ConfigItems));
-                OnConfigHasChanged?.Invoke(item, null);
-            });
+                var affectedItems = ConfigItems
+                    .Where(item => selectedGuids.Contains(item.GUID))
+                    .ToList();
+                if (affectedItems.Count == 0) return;
 
-            MessageExchange.Instance.Subscribe<CommandConfigBulkAction>((message) =>
-            {
-                if (message.Action == "delete")
+                switch (message.Action)
                 {
-                    message.Items.ForEach(item =>
-                    {
-                        var cfg = ConfigItems.Find(i => i.GUID == item.GUID);
-                        ConfigItems.Remove(cfg);
-                    });
-                }
-                else if (message.Action == "toggle")
-                {
-                    var toggleValue = !message.Items.First().Active;
-                    message.Items.ForEach(item =>
-                    {
-                        var cfg = ConfigItems.Find(i => i.GUID == item.GUID);
-                        if (cfg == null) return;
-                        cfg.Active = toggleValue;
-                    });
+                    case "delete":
+                        _configListUndoManager.RecordConfigListDeleteUndo(affectedItems);
+                        foreach (var item in affectedItems)
+                        {
+                            ConfigItems.Remove(item);
+                        }
+                        OnInputConfigSettingsChanged(this, null);
+                        break;
+
+                    case "toggle":
+                        bool newActive = !affectedItems[0].Active;
+                        _configListUndoManager.RecordConfigListToggleUndo(affectedItems);
+                        foreach (var item in affectedItems)
+                        {
+                            item.Active = newActive;
+                        }
+                        break;
+
+                    default:
+                        return;
                 }
                 MessageExchange.Instance.Publish(new ConfigValueFullUpdate(ActiveConfigIndex, ConfigItems));
                 OnConfigHasChanged?.Invoke(ConfigItems, null);
             });
 
-            MessageExchange.Instance.Subscribe<CommandConfigContextMenu>((message) =>
+            MessageExchange.Instance.Subscribe<CommandStepperCalibration>((message) =>
+            {
+                if (message.Action == StepperCalibrationAction.home)
+                {
+                    getMobiFlightModuleCache().ResetStepper(message.Controller.Serial, message.Stepper.Name);
+                } else if (message.Action == StepperCalibrationAction.move)
+                {
+                    getMobiFlightModuleCache().MoveStepper(message.Controller, message.Stepper, message.Steps ?? 0);
+                }
+            });
+
+            MessageExchange.Instance.Subscribe<CommandLcdDisplayPreview>((message) =>
+            {
+                PublishLcdDisplayPreview(message.Item as OutputConfigItem);
+            });
+
+            MessageExchange.Instance.SubscribeOnUiThread<CommandConfigContextMenu>((message) =>
             {
                 IConfigItem cfg;
                 switch (message.Action)
                 {
-                    case "delete":
-                        ConfigItems.RemoveAll(i => i.GUID == message.Item.GUID);
+                    case CommandConfigContextMenuAction.duplicate:
+                        int duplicateIndex = ConfigItems.FindIndex(
+                             i => i.GUID == message.Item.GUID
+                         );
+
+                        if (duplicateIndex < 0) return;
+
+                        var duplicatedItem = ConfigItems[duplicateIndex].Duplicate();
+
+                        ConfigItems.Insert(duplicateIndex + 1, duplicatedItem);
+
+                        // Track the duplicate, not the original.
+                        _configListUndoManager.RecordConfigListDuplicateUndo(
+                            duplicatedItem,
+                            duplicateIndex + 1
+                        );
+
                         break;
 
-                    case "toggle":
-                        cfg = ConfigItems.Find(i => i.GUID == message.Item.GUID);
-                        if (cfg == null) break;
-                        cfg.Active = !cfg.Active;
-                        break;
-
-                    case "duplicate":
-                        var index = ConfigItems.FindIndex(i => i.GUID == message.Item.GUID);
-                        if (index == -1) break;
-                        var dup = ConfigItems[index].Duplicate();
-                        ConfigItems.Insert(index + 1, dup);
-                        break;
-
-                    case "test":
+                    case CommandConfigContextMenuAction.test:
                         cfg = ConfigItems.Find(i => i.GUID == message.Item.GUID);
                         if (cfg == null || !(cfg is OutputConfigItem)) break;
                         var toggleTest = cfg.AreEqual(ConfigItemInTestMode);
@@ -432,7 +653,59 @@ namespace MobiFlight
 
                         return;
 
-                    case "settings":
+                    case CommandConfigContextMenuAction.testStart:
+                        cfg = message.Item;
+                        if (cfg == null || !(cfg is OutputConfigItem)) break;
+
+                        // a value change on the same config keeps the device on
+                        if (!IsSameTestTarget(ConfigItemInTestMode, cfg as OutputConfigItem))
+                        {
+                            try
+                            {
+                                ExecuteTestOff(ConfigItemInTestMode, true);
+                            }
+                            catch (Exception e)
+                            {
+                                Log.Instance.log(e.Message, LogSeverity.Error);
+                            }
+                        }
+
+                        wizardTestConfig = cfg as OutputConfigItem;
+                        ExecuteWizardTest();
+                        // modifiers like Blink need continuous evaluation
+                        wizardTestTimer.Interval = Properties.Settings.Default.TestTimerInterval;
+                        wizardTestTimer.Start();
+
+                        return;
+
+                    case CommandConfigContextMenuAction.testStop:
+                        cfg = message.Item;
+                        if (cfg == null || !(cfg is OutputConfigItem)) break;
+
+                        wizardTestTimer.Stop();
+                        wizardTestConfig = null;
+
+                        try
+                        {
+                            ExecuteTestOff(ConfigItemInTestMode, true);
+                        }
+                        catch (Exception e)
+                        {
+                            Log.Instance.log(e.Message, LogSeverity.Error);
+                        }
+
+                        try
+                        {
+                            ExecuteTestOff(cfg as OutputConfigItem, true);
+                        }
+                        catch (Exception e)
+                        {
+                            Log.Instance.log($"Error during test mode execution: {cfg.Name}. {e.Message}", LogSeverity.Error);
+                        }
+
+                        return;
+
+                    case CommandConfigContextMenuAction.settings:
                         cfg = ConfigItems.Find(i => i.GUID == message.Item.GUID);
                         if (cfg == null) return;
 
@@ -451,11 +724,6 @@ namespace MobiFlight
                             // we don't have to publish an update at this point.
                             return;
                         }
-                        if (SerialNumber.IsMidiBoardSerial(serial) || SerialNumber.IsJoystickSerial(serial))
-                        {
-                            // at this point we don't need to pass in anything specific
-                            SettingsDialogRequested?.Invoke("peripheralsTabPage", null);
-                        }
                         break;
 
                     default:
@@ -466,70 +734,199 @@ namespace MobiFlight
                 OnConfigHasChanged?.Invoke(ConfigItems, null);
             });
 
-            MessageExchange.Instance.Subscribe<CommandResortConfigItem>((message) =>
+            MessageExchange.Instance.SubscribeOnUiThread<CommandResortConfigItem>((message) =>
             {
-                // find all items
-                var resortedItems = new List<IConfigItem>();
-                var ConfigItems = Project.ConfigFiles[message.SourceFileIndex].ConfigItems;
+                bool hasNoItems =
+                    message.Items == null || message.Items.Length == 0;
 
-                message.Items.ToList().ForEach(item =>
+                bool isSourceIndexInvalid =
+                    message.SourceFileIndex < 0 ||
+                    message.SourceFileIndex >= Project.ConfigFiles.Count;
+
+                bool isTargetIndexInvalid =
+                    message.TargetFileIndex < 0 ||
+                    message.TargetFileIndex >= Project.ConfigFiles.Count;
+
+                if (hasNoItems || isSourceIndexInvalid || isTargetIndexInvalid)
                 {
-                    IConfigItem cfg = ConfigItems.Find(i => i.GUID == item.GUID);
-                    if (cfg == null) return;
-                    resortedItems.Add(cfg);
-                    ConfigItems.Remove(cfg);
-                });
+                    return;
+                }
 
-                var targetFile = Project.ConfigFiles[message.TargetFileIndex];
+                int sourceIndex = message.SourceFileIndex;
+                int targetIndex = message.TargetFileIndex;
 
-                var currentIndex = message.NewIndex;
+                var sourceFile = Project.ConfigFiles[sourceIndex];
+                var targetFile = Project.ConfigFiles[targetIndex];
 
-                resortedItems.ForEach(item =>
+                bool sameProfile = sourceIndex == targetIndex;
+
+                var sourceBefore = sourceFile.ConfigItems.ToList();
+
+                var targetBefore = sameProfile
+                    ? sourceBefore
+                    : targetFile.ConfigItems.ToList();
+
+                var movedIds = new HashSet<string>(
+                    message.Items.Select(item => item.GUID));
+
+                var movedItems = sourceBefore
+                    .Where(item => movedIds.Contains(item.GUID))
+                    .ToList();
+
+                if (movedItems.Count != movedIds.Count || movedIds.Count == 0)
                 {
-                    targetFile.ConfigItems.Insert(currentIndex, item);
-                    currentIndex++;
-                });
+                    return;
+                }
 
-                MessageExchange.Instance.Publish(new ConfigValueFullUpdate(message.SourceFileIndex, ConfigItems));
-                MessageExchange.Instance.Publish(new ConfigValueFullUpdate(message.TargetFileIndex, targetFile.ConfigItems));
+                if (!sameProfile && targetBefore.Any(item => movedIds.Contains(item.GUID)))
+                {
+                    return;
+                }
 
-                OnConfigHasChanged?.Invoke(ConfigItems, null);
+                var sourceAfter = sourceBefore
+                    .Where(item => !movedIds.Contains(item.GUID))
+                    .ToList();
+
+                var targetAfter = sameProfile
+                    ? sourceAfter.ToList()
+                    : targetBefore.ToList();
+
+                int insertionIndex = Math.Max(
+                    0,
+                    Math.Min(message.NewIndex, targetAfter.Count));
+                targetAfter.InsertRange(insertionIndex, movedItems);
+
+                if (sameProfile)
+                {
+                    sourceAfter = targetAfter;
+                }
+
+                bool sourceChanged = !sourceBefore
+                    .Select(item => item.GUID)
+                    .SequenceEqual(
+                        sourceAfter.Select(item => item.GUID));
+                bool targetChanged = !sameProfile &&
+                    !targetBefore
+                        .Select(item => item.GUID)
+                        .SequenceEqual(targetAfter.Select(item => item.GUID));
+                if (!sourceChanged && !targetChanged)
+                {
+                    MessageExchange.Instance.Publish(
+                        new ConfigValueFullUpdate(sourceIndex, sourceFile.ConfigItems));
+                    return;
+                }
+
+                _configListUndoManager.RecordConfigListResortUndo(
+                    sourceIndex,
+                    targetIndex,
+                    sourceBefore,
+                    targetBefore);
+                sourceFile.ConfigItems.Clear();
+                sourceFile.ConfigItems.AddRange(sourceAfter);
+
+                if (!sameProfile)
+                {
+                    targetFile.ConfigItems.Clear();
+                    targetFile.ConfigItems.AddRange(targetAfter);
+                }
+
+                MessageExchange.Instance.Publish(
+                    new ConfigValueFullUpdate(sourceIndex, sourceFile.ConfigItems));
+
+                if (!sameProfile)
+                {
+                    MessageExchange.Instance.Publish(
+                        new ConfigValueFullUpdate(targetIndex, targetFile.ConfigItems));
+                }
+
+                OnInputConfigSettingsChanged(this, null);
+
+                OnConfigHasChanged?.Invoke(sourceFile.ConfigItems, null);
             });
 
-            MessageExchange.Instance.Subscribe<CommandActiveConfigFile>((message) =>
+            MessageExchange.Instance.SubscribeOnUiThread<CommandActiveConfigFile>((message) =>
             {
                 ActiveConfigIndex = message.index;
                 ClearConfigItemStatus();
             });
 
-            MessageExchange.Instance.Subscribe<CommandFileContextMenu>((message) =>
+            MessageExchange.Instance.SubscribeOnUiThread<CommandFileContextMenu>((message) =>
             {
-                if (message.Index >= Project.ConfigFiles.Count)
+                if (message.Index < 0 || message.Index >= Project.ConfigFiles.Count)
                 {
-                    Log.Instance.log($"Command {message.Action} - Index not found: {message.Index}", LogSeverity.Error);
                     return;
                 }
 
                 var file = Project.ConfigFiles[message.Index];
 
-                if (file == null)
-                {
-                    Log.Instance.log($"Command {message.Action} - File not found: {message.File.FileName}", LogSeverity.Error);
-                    return;
-                }
+                if (file == null) return;
 
                 switch (message.Action)
                 {
                     case CommandFileContextMenuAction.remove:
+                        _configListUndoManager.RecordProfileDeleted(file, message.Index);
+
                         Project.ConfigFiles.RemoveAt(message.Index);
-                        break;
+
+                        ActiveConfigIndex = Math.Min(
+                            ActiveConfigIndex,
+                            Math.Max(0, Project.ConfigFiles.Count - 1));
+
+                        OnInputConfigSettingsChanged(this, null);
+                        MessageExchange.Instance.Publish(Project);
+                        return;
                     case CommandFileContextMenuAction.rename:
-                        file.Label = message.File.Label;
+                        string newLabel = message.File?.Label;
+
+                        if (newLabel == null || file.Label == newLabel)
+                            return;
+
+                        _configListUndoManager.RecordProfileRename(
+                            file,
+                            message.Index
+                        );
+
+                        file.Label = newLabel;
                         break;
                     case CommandFileContextMenuAction.export:
                         // this is not subscribed here
                         // see MainForm.cs for the subscription there.
-                        break;
+                        // Exporting doesn't change the project.
+                        return;
+                    case CommandFileContextMenuAction.moveLeft:
+                    case CommandFileContextMenuAction.moveRight:
+                    case CommandFileContextMenuAction.move:
+                        // Issue 3205, "move" is used by tab drag and drop
+                        int targetIndex;
+                        switch (message.Action)
+                        {
+                            case CommandFileContextMenuAction.moveLeft:
+                                targetIndex = message.Index - 1;
+                                break;
+                            case CommandFileContextMenuAction.moveRight:
+                                targetIndex = message.Index + 1;
+                                break;
+                            default:
+                                if (message.TargetIndex == null) return;
+                                targetIndex = message.TargetIndex.Value;
+                                break;
+                        }
+
+                        if (targetIndex == message.Index) return;
+
+                        bool isTargetIndexInvalid = targetIndex < 0 || targetIndex >= Project.ConfigFiles.Count;
+
+                        if (isTargetIndexInvalid)
+                        {
+                            return;
+
+                        }
+
+                        _configListUndoManager.RecordProfileMoved(file, message.Index, targetIndex);
+                        Project.ConfigFiles.Move(message.Index, targetIndex);
+                        MessageExchange.Instance.Publish(Project);
+                        return;
+
                     default:
                         return;
                 }
@@ -537,17 +934,190 @@ namespace MobiFlight
                 MessageExchange.Instance.Publish(Project);
                 OnConfigHasChanged?.Invoke(this, null);
             });
+
+            MessageExchange.Instance.SubscribeOnUiThread<CommandScanForInput>((message) =>
+            {
+                if (message.IsScanning)
+                {
+                    ScanForInputStart();
+                }
+                else
+                {
+                    ScanForInputStop();
+                }
+            });
+
+            MessageExchange.Instance.SubscribeOnUiThread<CommandRefreshPresets>((message) =>
+            {
+                if (message.type == PresetType.PROSIM)
+                {
+                    RunProSimRefreshAndPublishAsync().ContinueWith(t =>
+                    {
+                        Log.Instance.log($"Error refreshing ProSim presets: {t.Exception?.GetBaseException().Message}", LogSeverity.Error);
+                    }, TaskContinuationOptions.OnlyOnFaulted);
+                }
+                else if (message.type == PresetType.VJOY)
+                {
+                    PublishVJoyDefinitions();
+                }
+            });
+
+            MessageExchange.Instance.SubscribeOnUiThread<CommandAddConfigItem>((message) =>
+            {
+                // A ConfigItem must belong to an existing profile.
+                if (Project?.ConfigFiles == null || ActiveConfigIndex < 0 || ActiveConfigIndex >= Project.ConfigFiles.Count)
+                {
+                    Log.Instance.log("Cannot add ConfigItem: no active profile.", LogSeverity.Warn);
+                    return;
+                }
+
+                IConfigItem item = message.Type == "InputConfig"
+                    ? new InputConfigItem()
+                    : new OutputConfigItem();
+
+                item.GUID = Guid.NewGuid().ToString();
+                item.Name = message.Name;
+                item.Active = true;
+
+                // Insert after the selected item if possible.
+                var index = message.InsertAfterGuid == null
+                    ? -1
+                    : ConfigItems.FindIndex(i =>
+                        i.GUID == message.InsertAfterGuid);
+
+                var insertIndex = index == -1
+                    ? ConfigItems.Count
+                    : index + 1;
+
+                ConfigItems.Insert(insertIndex, item);
+
+                // Record the successfully added item.
+                _configListUndoManager.RecordConfigListAddUndo(
+                    item,
+                    insertIndex
+                );
+
+                MessageExchange.Instance.Publish(
+                    new ConfigValueFullUpdate(
+                        ActiveConfigIndex,
+                        ConfigItems
+                    )
+                );
+
+                OnConfigHasChanged?.Invoke(item, null);
+            });
+
+            MessageExchange.Instance.SubscribeOnUiThread<CommandUndoConfigList>((message) =>
+            {
+                _configListUndoManager.UndoSteps(message.Steps);
+            });
         }
 
-        private void HandleCommandUpdateConfigItem(ConfigItem item)
+        private void ScanForInputStop()
         {
-            var configItem = ConfigItems.Find(i => i.GUID == item.GUID);
-            if (configItem == null) return;
+            getMobiFlightModuleCache().OnButtonPressed -= ScanforInput_OnButtonPressed;
+            GetJoystickManager().OnButtonPressed -= ScanforInput_OnButtonPressed;
+            GetMidiBoardManager().OnButtonPressed -= ScanforInput_OnButtonPressed;
+        }
 
-            configItem.Active = item.Active;
-            configItem.Name = item.Name;
-            MessageExchange.Instance.Publish(new ConfigValuePartialUpdate(configItem));
-            OnConfigHasChanged?.Invoke(new IConfigItem[] { configItem }, null);
+        private void ScanForInputStart()
+        {
+            getMobiFlightModuleCache().OnButtonPressed += ScanforInput_OnButtonPressed;
+            GetJoystickManager().OnButtonPressed += ScanforInput_OnButtonPressed;
+            GetMidiBoardManager().OnButtonPressed += ScanforInput_OnButtonPressed;
+        }
+
+        private void ScanforInput_OnButtonPressed(object sender, InputEventArgs e)
+        {
+            if (!InputThresholdIsExceeded(e)) return;
+
+            // Only the "positive" PRESS events matter for buttons
+            if (e.InputType == DeviceType.Button)
+            {
+                if (e.Value != (int)MobiFlightButton.InputEvent.PRESS)
+                    return;
+            }
+
+            var controller = e.Controller;
+
+            MessageExchange.Instance.Publish(new ScanForInputResult() { Controller = controller, Device = e.Device });
+            ScanForInputStop();
+        }
+
+        private bool InputThresholdIsExceeded(InputEventArgs e)
+        {
+            const int JoystickThreshold = 2000;
+            const int AnalogInputThreshold = 20;
+
+            var serial = e.Controller.Serial;
+
+            if ((SerialNumber.IsJoystickSerial(serial) &&
+                e.Device.Name.Contains(Joystick.AxisPrefix)) || e.InputType == DeviceType.AnalogInput)
+            {
+                if (ScanForInputThreshold.ContainsKey(serial + e.Device.Name))
+                {
+                    if (Math.Abs(e.Value - ScanForInputThreshold[serial + e.Device.Name]) < (SerialNumber.IsJoystickSerial(serial) ? JoystickThreshold : AnalogInputThreshold))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    ScanForInputThreshold[serial + e.Device.Name] = e.Value;
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public void HandleCommandUpdateConfigItem(ConfigItem item, string change = null)
+        {
+            bool isItemMissing = item == null;
+            bool isProjectMissing = Project == null;
+
+            bool isActiveConfigIndexInvalid =
+                !isProjectMissing &&
+                (ActiveConfigIndex < 0 ||
+                 ActiveConfigIndex >= Project.ConfigFiles.Count);
+
+            if (isItemMissing || isProjectMissing || isActiveConfigIndexInvalid)
+            {
+                return;
+            }
+
+            var file = Project.ConfigFiles[ActiveConfigIndex];
+
+            var items = file.ConfigItems;
+
+            int itemIndex = items.FindIndex(i => i.GUID == item.GUID);
+
+            if (itemIndex < 0) return;
+
+            var originalItem = items[itemIndex];
+
+            if (originalItem.Equals(item)) return;
+
+            bool isLatestCreation =
+                _configListUndoManager.RecordConfigListItemEditUndo(
+                    originalItem,
+                    file,
+                    itemIndex,
+                    change
+                );
+
+            items[itemIndex] = item;
+
+            MessageExchange.Instance.Publish(new ConfigValuePartialUpdate(item));
+
+            OnInputConfigSettingsChanged(item, null);
+
+            OnConfigHasChanged?.Invoke(new IConfigItem[] { item }, null);
+
+            if (isLatestCreation)
+            {
+                OnConfigListCreationApplied?.Invoke(this, EventArgs.Empty);
+            }
         }
 
         private void ModuleCache_ModuleConnected(object sender, EventArgs e)
@@ -621,6 +1191,72 @@ namespace MobiFlight
             _proSimConnectionAttempts = 0;
             _proSimConnectionDisabled = false;
             this.OnSimCacheConnected(sender, e);
+            RunProSimRefreshAndPublishAsync().ContinueWith(t =>
+            {
+                Log.Instance.log($"Error refreshing ProSim data definitions after connect: {t.Exception?.GetBaseException().Message}", LogSeverity.Error);
+            }, TaskContinuationOptions.OnlyOnFaulted);
+        }
+
+        private async Task RunProSimRefreshAndPublishAsync()
+        {
+            var cache = GetProSimCache();
+            if (!cache.IsConnected())
+            {
+                Log.Instance.log("Skipping ProSim refresh because the cache is not connected.", LogSeverity.Debug);
+                return;
+            }
+
+            var refreshSuccessful = await cache.RefreshDataDefinitionsAsync().ConfigureAwait(false);
+            if (!refreshSuccessful)
+            {
+                if (cache.GetDataRefDescriptions().Count == 0)
+                {
+                    Log.Instance.log("ProSim refresh did not complete successfully and no cached definitions are available, so nothing was published.", LogSeverity.Warn);
+                    return;
+                }
+
+                Log.Instance.log("ProSim refresh did not complete successfully; publishing previously cached definitions.", LogSeverity.Warn);
+            }
+
+            PublishProSimDataRefDescriptions();
+        }
+
+        private void PublishProSimDataRefDescriptions()
+        {
+            var proSimCache = GetProSimCache();
+            if (!proSimCache.IsConnected())
+            {
+                return; // Silently return if not connected
+            }
+
+            try
+            {
+                var _dataRefDescriptions = proSimCache.GetDataRefDescriptions();
+                MessageExchange.Instance.Publish(new ProSimDataRefDefinitionUpdate()
+                {
+                    DataRefs = _dataRefDescriptions
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"Error retrieving ProSim dataref descriptions: {ex.Message}", LogSeverity.Error);
+            }
+        }
+
+        private void PublishVJoyDefinitions()
+        {
+            try
+            {
+                var vJoyDefinitions = VJoy.VJoyHelper.GetAvailableVJoyDefinitions();
+                MessageExchange.Instance.Publish(new VJoyDefinitionsUpdate()
+                {
+                    Definitions = vJoyDefinitions.ToArray()
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"Error retrieving vJoy definitions: {ex.Message}", LogSeverity.Error);
+            }
         }
 
         private void proSim_ConnectionLost(object sender, EventArgs e)
@@ -674,7 +1310,7 @@ namespace MobiFlight
             simConnectCache.Start();
             xplaneCache.Start();
 
-            scriptRunner.StartUp();
+            scriptRunner.Start();
 
             // the timer has to be enabled before the 
             // on start actions are executed
@@ -692,7 +1328,10 @@ namespace MobiFlight
         {
             _inputEventExecutors.Clear();
 
-            if (Project == null || Project.ConfigFiles == null) return;
+            if (Project == null || Project.ConfigFiles == null)
+            {
+                return;
+            }
 
             foreach (var configFile in Project.ConfigFiles)
             {
@@ -712,23 +1351,37 @@ namespace MobiFlight
 
         public void Stop()
         {
+            if (IsStarted()) StopExecution();
+
+            StopControllers();
+        }
+
+        // only exists while the config is being executed
+        private void StopExecution()
+        {
             timer.Stop();
             frontendUpdateTimer.Stop();
-            mobiFlightCache.StopKeepAwake();
 
             isExecuting = false;
-#if ARCAZE
-            arcazeCache.Clear();
-#endif
             scriptRunner.Stop();
-            mobiFlightCache.Stop();
             simConnectCache.Stop();
             xplaneCache.Stop();
-            joystickManager.Stop();
-            midiBoardManager.Stop();
             inputActionExecutionCache.Clear();
             ClearConfigItemStatus();
             ClearErrorMessages();
+        }
+
+        // always runs, because a freshly connected controller and
+        // their display devices may show stale data;
+        // each controller decides on its own whether there is anything to stop
+        private void StopControllers()
+        {
+#if ARCAZE
+            arcazeCache.Clear();
+#endif
+            mobiFlightCache.Stop();
+            joystickManager.Stop();
+            midiBoardManager.Stop();
         }
 
         private void ClearConfigItemStatus()
@@ -756,7 +1409,28 @@ namespace MobiFlight
 
         internal void OnInputConfigSettingsChanged(object sender, EventArgs e)
         {
-            _inputEventExecutors.ToList().ForEach(executor => executor.Value.ClearCache());
+                _inputEventExecutors.Values.ToList().ForEach(executor => executor.ClearCache());
+        }
+
+        internal void NotifyConfigListActionRecorded()
+        {
+            OnConfigListActionRecorded?.Invoke(
+                this,
+                EventArgs.Empty
+            );
+        }
+
+        internal void NotifyConfigListActionUndone()
+        {
+            OnConfigListActionUndone?.Invoke(
+                this,
+                EventArgs.Empty
+            );
+        }
+
+        internal void NotifyConfigListUndoChanged(object sender)
+        {
+            OnConfigHasChanged?.Invoke(sender, null);
         }
 
         public bool IsStarted()
@@ -779,8 +1453,7 @@ namespace MobiFlight
         public void TestModeStop()
         {
             testModeTimer.Stop();
-
-            mobiFlightCache.StopKeepAwake();
+            wizardTestTimer.Stop();
 
             // make sure every device is turned off
             mobiFlightCache.Stop();
@@ -885,7 +1558,7 @@ namespace MobiFlight
         /// </summary>
         private void ExecuteConfig()
         {
-            // this is kind of sempahore to prevent multiple execution
+            // this is kind of semaphore to prevent multiple execution
             // in fact I don't know if this needs to be done in C# 
             if (isExecuting)
             {
@@ -988,6 +1661,12 @@ namespace MobiFlight
                 Stop();
             }
         } //timer_Tick()
+
+        private void ModuleCache_IgnoredOrBusyPortDetected(object sender, EventArgs e)
+        {
+            // Unlike a connected module, an ignored or busy port doesn't stop the execution, it only shows up in the controller list
+            PublishConnectedDevices();
+        }
 
         void ModuleCache_ModuleRemoved(object sender, EventArgs e)
         {
@@ -1200,7 +1879,7 @@ namespace MobiFlight
             {
                 try
                 {
-                    ExecuteTestOn(currentConfig as OutputConfigItem, (currentConfig as OutputConfigItem).TestValue);
+                    ExecuteTestOn(currentConfig as OutputConfigItem);
                 }
                 catch (IndexOutOfRangeException ex)
                 {
@@ -1244,14 +1923,107 @@ namespace MobiFlight
             executor.ExecuteTestOff(cfg);
         }
 
-        public void ExecuteTestOn(OutputConfigItem cfg, ConnectorValue value = null)
+        /// <summary>
+        /// Checks if a new wizard test can update the running test without turning the device off first.
+        /// The wizard sends the draft config again on every change, so the GUID alone is not enough:
+        /// a different device, pin or digit would keep the previous one lit.
+        /// </summary>
+        internal static bool IsSameTestTarget(OutputConfigItem previous, OutputConfigItem next)
+        {
+            var isTestRunning = previous != null;
+            var hasNewConfig = next != null;
+            if (!isTestRunning || !hasNewConfig) return false;
+
+            var isSameConfig = previous.GUID == next.GUID;
+            var isSameController = previous.Controller?.Serial == next.Controller?.Serial;
+            if (!isSameConfig || !isSameController) return false;
+
+            var previousDevice = previous.Device;
+            var nextDevice = next.Device;
+            var hasBothDevices = previousDevice != null && nextDevice != null;
+            if (!hasBothDevices) return previousDevice == nextDevice;
+
+            var isSameDeviceType = previousDevice.GetType() == nextDevice.GetType();
+            var isSameDevice = isSameDeviceType && previousDevice.Name == nextDevice.Name;
+            if (!isSameDevice) return false;
+
+            // Turning a stepper or servo off moves it, so setting changes on the same device just update it
+            var turningOffMovesDevice = nextDevice is OutputConfig.Stepper || nextDevice is OutputConfig.Servo;
+            if (turningOffMovesDevice) return true;
+
+            var hasSameSettings = previousDevice.Equals(nextDevice);
+            return hasSameSettings;
+        }
+
+        private void ExecuteWizardTest()
+        {
+            var cfg = wizardTestConfig;
+            if (cfg == null) return;
+
+            try
+            {
+                ExecuteTestOn(cfg);
+            }
+            catch (Exception e)
+            {
+                // stop to avoid logging on every tick
+                wizardTestTimer.Stop();
+                Log.Instance.log($"Error during test mode execution: {cfg.Name}. {e.Message}", LogSeverity.Error);
+            }
+        }
+
+        /// <summary>
+        /// Renders the LCD text for a draft config item with the same code that
+        /// drives the hardware and publishes it for the config wizard preview.
+        /// </summary>
+        public void PublishLcdDisplayPreview(OutputConfigItem cfg)
+        {
+            if (!(cfg?.Device is OutputConfig.LcdDisplay lcdConfig)) return;
+
+            // the connected display knows its size, otherwise we use the defaults (16x2)
+            var serial = cfg.Controller?.Serial;
+            var module = serial != null ? mobiFlightCache.GetModuleBySerial(serial) : null;
+            var display = module
+                ?.GetConnectedDevices(lcdConfig.Address)
+                .OfType<MobiFlightLcdDisplay>()
+                .FirstOrDefault() ?? new MobiFlightLcdDisplay();
+
+            // during a test the references use their test values, like the test execution itself,
+            // otherwise the live value of the referenced config, falling back to the test value
+            var isTesting = ConfigItemInTestMode?.GUID == cfg.GUID;
+            var replacements = cfg.ConfigRefs
+                .Where(r => r.Active)
+                .Select(r => new ConfigRefValue(r, isTesting
+                    ? r.TestValue
+                    : ConfigItems.Find(i => i.GUID == r.Ref)?.Value ?? r.TestValue))
+                .ToList();
+
+            var displayText = display.Apply(lcdConfig, cfg.Value, replacements);
+            MessageExchange.Instance.Publish(LcdDisplayPreview.FromDisplayText(cfg.GUID, displayText, display.Cols));
+        }
+
+        public void ExecuteTestOn(OutputConfigItem cfg)
         {
             // for the case that this is an individual test
             // without MobiFlight in Run-mode nor in test mode
             // in all other cases it will already be running
             mobiFlightCache.StartKeepAwake();
 
-            var executor = new ConfigItemExecutor(ConfigItems,
+            // The test state: only the referenced configs, each with its test value as current value.
+            // Modifiers and display resolve the config references from it, like in a regular run.
+            var referencedConfigsForTest = cfg.ConfigRefs
+                .Where(r => r.Active)
+                .Select(r =>
+                {
+                    var referencedConfig = ConfigItems.Find(i => i.GUID == r.Ref)?.Clone() as IConfigItem;
+                    if (referencedConfig != null) referencedConfig.Value = r.TestValue;
+                    return referencedConfig;
+                })
+                // a reference can point to a config that was deleted
+                .Where(c => c != null)
+                .ToList();
+
+            var executor = new ConfigItemExecutor(referencedConfigsForTest,
                                                   arcazeCache,
                                                   fsuipcCache,
                                                   simConnectCache,
@@ -1262,8 +2034,12 @@ namespace MobiFlight
                                                   midiBoardManager,
                                                   inputActionExecutionCache,
                                                   ConfigItemInTestMode);
-            executor.ExecuteTestOn(cfg, value);
+            executor.Execute(cfg, new ConcurrentDictionary<string, IConfigItem>(), isTest: true);
             ConfigItemInTestMode = cfg;
+
+            // the test panel and the LCD preview show the values of the test
+            cfg.Status[ConfigItemStatusType.Test] = "TEST_EXECUTION";
+            MessageExchange.Instance.Publish(new ConfigValueRawAndFinalUpdate(new ConfigValueOnlyItem(cfg)));
         }
 
         private void ClearErrorMessages()
@@ -1282,8 +2058,11 @@ namespace MobiFlight
         {
             var updatedInputValues = new Dictionary<string, IConfigItem>();
             var msgEventLabel = e.GetMsgEventLabel();
+            var serial = e.Controller.Serial;
 
-            if (LogIfNotJoystickAxisOrJoystickAxisEnabled(e.Serial, e.Type))
+            // Synthetic (HOLD/REPEAT) events don't belong in this "an event was raised" log - see Execute() for those.
+            var isSyntheticEvent = e.SyntheticDelayMs.HasValue;
+            if (!isSyntheticEvent && LogIfNotJoystickAxisOrJoystickAxisEnabled(serial, e.Device.Type))
             {
                 Log.Instance.log(msgEventLabel, LogSeverity.Info);
             }
@@ -1293,11 +2072,17 @@ namespace MobiFlight
                 try
                 {
                     var updatedValues = executor.Execute(e, IsStarted());
-                    updatedValues.Keys.ToList().ForEach(k => updatedInputValues[k] = updatedValues[k]);
+
+                    updatedValues.Keys.ToList().ForEach(
+                        k => updatedInputValues[k] = updatedValues[k]
+                    );
                 }
                 catch (Exception ex)
                 {
-                    Log.Instance.log($"Error during input event execution: {ex.Message} - {msgEventLabel}", LogSeverity.Error);
+                    Log.Instance.log(
+                        $"Error during input event execution: {ex.Message} - {msgEventLabel}",
+                        LogSeverity.Error
+                    );
                 }
             }
 
@@ -1318,24 +2103,22 @@ namespace MobiFlight
 
                     var originalCfg = cfgItem.Clone() as InputConfigItem;
 
-                    // if there are preconditions check and skip if necessary
-                    if (cfg.Preconditions.Count > 0)
+                    ConnectorValue currentValue = new ConnectorValue();
+
+                    if (!PreconditionChecker.CheckPrecondition(cfg, currentValue, ConfigItems, arcazeCache, mobiFlightCache))
                     {
-                        ConnectorValue currentValue = new ConnectorValue();
+                        cfg.Status[ConfigItemStatusType.Precondition] = "not satisfied";
+                    }
+                    else
+                    {
+                        cfg.Status.Remove(ConfigItemStatusType.Precondition);
+                    }
 
-                        if (!PreconditionChecker.CheckPrecondition(cfg, currentValue, ConfigItems, arcazeCache, mobiFlightCache))
-                        {
-                            cfg.Status[ConfigItemStatusType.Precondition] = "not satisfied";
-                        }
-                        else
-                        {
-                            cfg.Status.Remove(ConfigItemStatusType.Precondition);
-                        }
+                    ConfigRefChecker.UpdateStatus(cfg, ConfigItems);
 
-                        if (!cfg.Status.SequenceEqual(originalCfg.Status))
-                        {
-                            updatedValues[cfg.GUID] = cfg;
-                        }
+                    if (!cfg.Status.SequenceEqual(originalCfg.Status))
+                    {
+                        updatedValues[cfg.GUID] = cfg;
                     }
                 }
                 catch (Exception ex)

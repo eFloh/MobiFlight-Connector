@@ -16,6 +16,7 @@ import {
   CommandItem,
 } from "@/components/ui/command"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import ControllerBindingStatusIndicator from "@/components/controllers/ControllerBindingDialog/ControllerBindingStatusIndicator"
 import { cn } from "@/lib/utils"
 
@@ -53,6 +54,11 @@ const ControllerIconWithLabel = ({
   )
 }
 
+// Connected controllers don't provide their type,
+// but the prefix of their serial identifies it.
+const getSerialPrefix = (serial: string | undefined) =>
+  serial?.match(/^(SN|JS|MI)-/)?.[0] ?? ""
+
 export type ControllerBindingProps = {
   controllerBinding: ControllerBinding
   controllers: Controller[]
@@ -69,11 +75,22 @@ const ControllerBindingItem = ({
     ? controllers.find((controller) => controller.Serial.includes(serial))
     : null
 
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [selectedSerial, setSelectedSerial] = useState(boundController?.Serial)
 
   const selectedBoundController = controllers.find(
     (controller) => controller.Serial === selectedSerial,
+  )
+
+  // List controllers of the same type as the original controller first
+  const originalSerialPrefix = getSerialPrefix(
+    controllerBinding.OriginalController?.Serial,
+  )
+  const hasOtherType = (controller: Controller) =>
+    getSerialPrefix(controller.Serial) !== originalSerialPrefix
+  const sortedControllers = [...controllers].sort(
+    (a, b) => Number(hasOtherType(a)) - Number(hasOtherType(b)),
   )
 
   return (
@@ -106,7 +123,7 @@ const ControllerBindingItem = ({
               {selectedBoundController ? (
                 <ControllerIconWithLabel controller={selectedBoundController} />
               ) : (
-                <span className="text-left">Select a controller</span>
+                <span className="text-left">{t("Dialog.ControllerBinding.SelectController")}</span>
               )}
 
               <IconSelector className="ml-2 h-4 w-4 flex-none shrink-0 opacity-50" />
@@ -114,11 +131,11 @@ const ControllerBindingItem = ({
           </PopoverTrigger>
           <PopoverContent className="w-107 p-0">
             <Command>
-              <CommandInput placeholder="Search controller..." />
+              <CommandInput placeholder={t("Dialog.ControllerBinding.SearchController")} />
               <CommandList>
-                <CommandEmpty>No controller found.</CommandEmpty>
+                <CommandEmpty>{t("Dialog.ControllerBinding.NoControllerFound")}</CommandEmpty>
                 <CommandGroup>
-                  {controllers.map((controller) => (
+                  {sortedControllers.map((controller) => (
                     <CommandItem
                       key={controller.Serial}
                       value={controller.Serial}

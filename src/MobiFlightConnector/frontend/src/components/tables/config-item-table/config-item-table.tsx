@@ -10,18 +10,19 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table"
-
-import { Table } from "@/components/ui/table"
+import {
+  useVirtualizer,
+  defaultRangeExtractor,
+  Range,
+} from "@tanstack/react-virtual"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { DataTableToolbar } from "./data-table-toolbar"
 import { IConfigItem } from "@/types"
 import { Button } from "@/components/ui/button"
-import { publishOnMessageExchange, useAppMessage } from "@/lib/hooks/appMessage"
-import {
-  CommandAddConfigItem,
-  CommandConfigContextMenu,
-} from "@/types/commands"
+import { useAppMessage } from "@/lib/hooks/appMessage"
+import messageExchange from "@/lib/messageExchange"
+import { CommandAddConfigItem } from "@/types/commands"
 import { useTranslation } from "react-i18next"
 import ConfigItemTableHeader from "./items/ConfigItemTableHeader"
 import ConfigItemTableBody from "./items/ConfigItemTableBody"
@@ -30,8 +31,15 @@ import { IconX } from "@tabler/icons-react"
 import { toast } from "@/components/ui/ToastWrapper"
 import { useConfigItemDragContext } from "@/lib/hooks/useConfigItemDragContext"
 import ConfigItemNoResultsDroppable from "./items/ConfigItemNoResultsDroppable"
-import { useDroppable } from "@dnd-kit/core"
+import { useDroppable } from "@dnd-kit/react"
 import { useErrorFallbackTest } from "@/lib/hooks/useErrorFallbackTest"
+import { useLocation, useNavigate } from "react-router"
+import { ConfigItemTableContext } from "./ConfigItemTableContext"
+import { pointerIntersection } from "@dnd-kit/collision"
+import { visibleTableBodyIntersection } from "@/lib/dnd-kit/visible-table-body-intersection"
+
+import { useProjectStore } from "@/stores/projectStore"
+
 
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[]
@@ -46,6 +54,7 @@ export function ConfigItemTable<TValue>({
 }: DataTableProps<IConfigItem, TValue>) {
   "use no memo"
 
+  const navigate = useNavigate()
   // this component is wrapped in an error boundary
   // so we can trigger errors for testing purposes here
   const { trigger } = useErrorFallbackTest()
@@ -83,31 +92,64 @@ export function ConfigItemTable<TValue>({
     },
   })
 
-  const { setNodeRef: setTableBodyRef } = useDroppable({
+  const { ref: setTableBodyRef } = useDroppable({
     id: "config-item-table-body",
     data: { type: "table" },
+    collisionDetector: visibleTableBodyIntersection,
   })
 
-  const { setNodeRef: setTableHeaderRef } = useDroppable({
+  const { ref: setTableHeaderRef } = useDroppable({
     id: "config-item-table-header",
     data: { type: "header" },
+    collisionDetector : pointerIntersection,
   })
-  // const { rows } = table.getRowModel()
-  // Virtualization setup
-  // const virtualizer = useVirtualizer({
-  //   count: rows.length,
-  //   getScrollElement: () => parentRef.current,
-  //   estimateSize: () => 50,
-  //   overscan: 5
-  // });
-
-  const { publish } = publishOnMessageExchange()
+  const parentRef = useRef<HTMLDivElement>(null)
+  const { rows } = table.getRowModel()
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 48,
+    overscan: 5,
+    rangeExtractor: useCallback(
+      (range: Range) => {
+        const activeIndex = rows.findIndex((r) => r.id === dragItemId)
+        const rendered = defaultRangeExtractor(range)
+        if (activeIndex !== -1 && !rendered.includes(activeIndex)) {
+          rendered.push(activeIndex)
+        }
+        return rendered
+      },
+      [rows, dragItemId],
+    ),
+  })
+  const { publish } = messageExchange
   const tableRef = useRef<HTMLTableElement>(null)
   const tableBodyRef = useRef<HTMLTableSectionElement>(null)
-  const prevDataLength = useRef(data.length)
-  const addedItem = useRef(false)
+  const previousData = useRef(data)
+  const lastAction = useRef<"add" | "duplicate" | null>(null)
   const showInvisibleToastOnDialogClose = useRef<string | null>(null)
+  const nameEditActions = useRef(new Map<string, () => void>())
 
+  const handleDuplicate = useCallback(() => {
+    lastAction.current = "duplicate"
+  }, [])
+  const registerNameEdit = useCallback(
+    (itemId: string, editFn: (() => void) | null) => {
+      if (editFn) {
+        nameEditActions.current.set(itemId, editFn)
+      } else {
+        nameEditActions.current.delete(itemId)
+      }
+    },
+    [],
+  )
+  const startNameEdit = useCallback((itemId: string) => {
+    nameEditActions.current.get(itemId)?.()
+  }, [])
+  const contextValue = useMemo(
+    () => ({ onDuplicate: handleDuplicate, registerNameEdit, startNameEdit }),
+    [handleDuplicate, registerNameEdit, startNameEdit],
+  )
   const { setTable, setTableContainerRef, dragState } =
     useConfigItemDragContext()
   // Register this table with the drag context
@@ -128,10 +170,20 @@ export function ConfigItemTable<TValue>({
       tableBodyRef.current = node
       if (node) {
         setTableBodyRef(node)
+      }
+    },
+    [setTableBodyRef],
+  )
+
+  // The scroll container is the visible table area, the table body is taller
+  const handleScrollContainerRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      parentRef.current = node
+      if (node) {
         setTableContainerRef(node)
       }
     },
-    [setTableContainerRef, setTableBodyRef],
+    [setTableContainerRef],
   )
 
   // the useCallback hook is necessary so that playwright tests work correctly
@@ -141,110 +193,152 @@ export function ConfigItemTable<TValue>({
   }, [table])
 
   useAppMessage("Project", handleProjectMessage)
-  useAppMessage("OverlayState", (message) => {
-    const isClosing =
-      (message.payload as { Visible: boolean }).Visible === false
-    if (!isClosing) return
-
-    if (showInvisibleToastOnDialogClose.current == null) return
-
-    const lastGuid = showInvisibleToastOnDialogClose.current
-    showInvisibleToastOnDialogClose.current = null
-
-    toast({
-      title: t("ConfigList.Notification.NewConfigNotVisible.Message"),
-      description: t("ConfigList.Notification.NewConfigNotVisible.Description"),
-      id: "reset-filter",
-      button: {
-        label: t("ConfigList.Notification.NewConfigNotVisible.Action"),
-        onClick: () => {
-          table.resetColumnFilters()
-          setTimeout(() => {
-            const row = table.getRowModel().rows.find((r) => r.id === lastGuid)
-            if (row) {
-              const rowElement = tableRef.current?.querySelector(
-                `[dnd-itemid="${lastGuid}"]`,
-              )
-              rowElement?.scrollIntoView({
-                behavior: "smooth",
-                block: "center",
-              })
-              table.setRowSelection({ [row.id]: true })
-            }
-          }, 500)
-        },
-      },
-    })
-  })
-
-  useEffect(() => {
-    if (addedItem.current && data.length === prevDataLength.current + 1) {
-      addedItem.current = false
-      const lastItem = data[data.length - 1] as IConfigItem
-      const rowElement = tableRef.current?.querySelector(
-        `[dnd-itemid="${lastItem.GUID}"]`,
-      )
-      if (rowElement) {
-        rowElement.scrollIntoView({ behavior: "smooth", block: "center" })
-        const row = table.getRowModel().rows.find((r) => r.id === lastItem.GUID)
-        if (row) {
-          table.setRowSelection({ [row.id]: true })
-        }
-      } else {
-        // If the newly added item's row element is not found,
-        // it means the item is not visible due to active filters.
-        // Store its GUID so that when the dialog closes,
-        // we can show a toast notification to inform the user
-        // and offer to reset the filters.
-        showInvisibleToastOnDialogClose.current = lastItem.GUID
-      }
-      publish({
-        key: "CommandConfigContextMenu",
-        payload: { action: "edit", item: lastItem },
-      } as CommandConfigContextMenu)
-    }
-    prevDataLength.current = data.length
-  }, [publish, table, data])
 
   const { t } = useTranslation()
 
+  const showNewConfigNotVisibleToast = useCallback(
+    (lastGuid: string) =>
+      toast({
+        title: t("ConfigList.Notification.NewConfigNotVisible.Message"),
+        description: t(
+          "ConfigList.Notification.NewConfigNotVisible.Description",
+        ),
+        id: "reset-filter",
+        button: {
+          label: t("ConfigList.Notification.NewConfigNotVisible.Action"),
+          onClick: () => {
+            table.resetColumnFilters()
+            setTimeout(() => {
+              const row = table
+                .getRowModel()
+                .rows.find((r) => r.id === lastGuid)
+              if (row) {
+                const rowElement = tableRef.current?.querySelector(
+                  `[dnd-itemid="${lastGuid}"]`,
+                )
+                rowElement?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "center",
+                })
+                table.setRowSelection({ [row.id]: true })
+              }
+            }, 500)
+          },
+        },
+      }),
+    [t, table],
+  )
+
+  // hidden new configs get the toast once their wizard closes
+  const location = useLocation()
+  const isWizardOfNewConfigOpen = useRef(false)
+  useEffect(() => {
+    const pendingGuid = showInvisibleToastOnDialogClose.current
+    if (pendingGuid == null) return
+
+    const isShowingNewConfig = location.pathname.endsWith(`/${pendingGuid}`)
+    if (isShowingNewConfig) {
+      isWizardOfNewConfigOpen.current = true
+      return
+    }
+
+    const wizardHasClosed = isWizardOfNewConfigOpen.current
+    if (!wizardHasClosed) return
+
+    isWizardOfNewConfigOpen.current = false
+    showInvisibleToastOnDialogClose.current = null
+    showNewConfigNotVisibleToast(pendingGuid)
+  }, [location.pathname, showNewConfigNotVisibleToast])
+
+  const hasActiveProfile = useProjectStore((state) => {
+    const configFiles = state.project?.ConfigFiles
+
+    return (
+      configFiles != null &&
+      state.activeConfigFileIndex >= 0 &&
+      state.activeConfigFileIndex < configFiles.length
+    )
+  })
+
+  useEffect(() => {
+    const newItemWasCreatedOrDuplicated = lastAction.current !== null
+    const listHasGrownByOneItem =
+      data.length === previousData.current.length + 1
+    const previousGuids = new Set(previousData.current.map((item) => item.GUID))
+    previousData.current = data
+    if (!newItemWasCreatedOrDuplicated || !listHasGrownByOneItem) {
+      return
+    }
+    const newItem = data.find((item) => !previousGuids.has(item.GUID))
+    if (!newItem) {
+      return
+    }
+
+    lastAction.current = null
+
+    const rowIndex = table
+      .getRowModel()
+      .rows.findIndex((r) => r.id === newItem.GUID)
+
+    if (rowIndex !== -1) {
+      virtualizer.scrollToIndex(rowIndex, {
+        align: "center",
+        behavior: "smooth",
+      })
+      table.setRowSelection({ [newItem.GUID]: true })
+    } else {
+      showInvisibleToastOnDialogClose.current = newItem.GUID
+    }
+
+    navigate(`/config/${newItem.GUID}`, {
+      state: { editName: true },
+    })
+  }, [navigate, table, data, virtualizer])
+
+  // new configs are inserted after the last selected config,
+  // so they can be added next to related configs
+  const getLastSelectedGuid = useCallback(() => {
+    const selectedRows = table.getSelectedRowModel().rows
+    return selectedRows[selectedRows.length - 1]?.original.GUID
+  }, [table])
+
   const handleAddOutputConfig = useCallback(() => {
-    addedItem.current = true
+    lastAction.current = "add"
     publish({
       key: "CommandAddConfigItem",
       payload: {
         name: t("ConfigList.Actions.OutputConfigItem.DefaultName"),
         type: "OutputConfig",
+        insertAfterGuid: getLastSelectedGuid(),
       },
     } as CommandAddConfigItem)
-  }, [publish, t])
+  }, [publish, t, getLastSelectedGuid])
 
   const handleAddInputConfig = useCallback(() => {
-    addedItem.current = true
+    lastAction.current = "add"
     publish({
       key: "CommandAddConfigItem",
       payload: {
         name: t("ConfigList.Actions.InputConfigItem.DefaultName"),
         type: "InputConfig",
+        insertAfterGuid: getLastSelectedGuid(),
       },
     } as CommandAddConfigItem)
-  }, [publish, t])
+  }, [publish, t, getLastSelectedGuid])
 
   const deleteSelected = useCallback(() => {
-    const action = "delete"
-    const selectedConfigs = table.getSelectedRowModel().rows.map((row) => {
-      return row.original as IConfigItem
-    })
-    if (selectedConfigs.length === 0) return
+    const selectedConfigs = table
+      .getSelectedRowModel()
+      .rows.map((row) => row.original as IConfigItem)
 
+    if (selectedConfigs.length === 0) return
     publish({
       key: "CommandConfigBulkAction",
       payload: {
-        action: action,
+        action: "delete",
         items: selectedConfigs,
       },
     })
-    // Clear selection after deletion
     table.setRowSelection({})
   }, [table, publish])
 
@@ -282,80 +376,89 @@ export function ConfigItemTable<TValue>({
   ])
 
   return (
-    <div
-      className="flex grow flex-col gap-2 overflow-y-auto px-2"
-      data-testid="config-item-table"
-    >
-      <div className="flex grow flex-col gap-2 overflow-y-auto">
-        <div className="p-1">
-          <DataTableToolbar
-            disabled={!showTable}
-            table={table}
-            items={data as IConfigItem[]}
-            onDeleteSelected={deleteSelected}
-            onToggleSelected={toggleSelected}
-            onClearSelected={() => table.setRowSelection({})}
-          />
-        </div>
-        {showTable ? (
-          table.getRowModel().rows?.length ? (
-            <div className="border-primary flex flex-col overflow-y-auto rounded-lg border">
-              <Table ref={tableRef} className="table-fixed">
-                <ConfigItemTableHeader
-                  ref={setTableHeaderRef}
-                  headerGroups={table.getHeaderGroups()}
-                />
-                <ConfigItemTableBody
-                  ref={handleTableBodyRef}
-                  table={table}
-                  dragItemId={dragItemId}
-                  onDeleteSelected={deleteSelected}
-                  onToggleSelected={toggleSelected}
-                />
-              </Table>
-            </div>
-          ) : (
-            <div className="border-primary flex flex-col gap-2 rounded-lg border-2 border-solid pb-6">
-              <div className="bg-primary mb-4 h-12"></div>
-              <div className="text-center" role="alert">
-                {t("ConfigList.Table.NoResultsMatchingFilter")}
+    <ConfigItemTableContext.Provider value={contextValue}>
+      <div
+        className="flex grow flex-col gap-2 min-h-0 overflow-hidden px-2"
+        data-testid="config-item-table"
+      >
+        <div className="flex grow flex-col gap-2 min-h-0 flex-1">
+          <div className="p-1">
+            <DataTableToolbar
+              disabled={!showTable}
+              table={table}
+              items={data as IConfigItem[]}
+              onDeleteSelected={deleteSelected}
+              onToggleSelected={toggleSelected}
+              onClearSelected={() => table.setRowSelection({})}
+            />
+          </div>
+          {showTable ? (
+            table.getRowModel().rows?.length ? (
+              <div
+                ref={handleScrollContainerRef}
+                data-table-scroll-container
+                className="border-primary relative flex flex-col min-h-0 max-h-full overflow-y-auto rounded-lg border"
+              >
+                <table ref={tableRef} className="w-full caption-bottom text-sm table-fixed">
+                  <ConfigItemTableHeader
+                    ref={setTableHeaderRef}
+                    headerGroups={table.getHeaderGroups()}
+                  />
+                  <ConfigItemTableBody
+                    ref={handleTableBodyRef}
+                    table={table}
+                    dragItemId={dragItemId}
+                    virtualizer={virtualizer}
+                    onDeleteSelected={deleteSelected}
+                    onToggleSelected={toggleSelected}
+                  />
+                </table>
               </div>
-              <div className="flex justify-center">
-                <ToolTip
-                  content={t("ConfigList.Toolbar.Reset")}
-                  className="z-1000 xl:hidden"
-                >
-                  <Button
-                    onClick={() => table.resetColumnFilters()}
-                    variant={"ghost"}
+            ) : (
+              <div className="border-primary flex flex-col gap-2 rounded-lg border-2 border-solid pb-6">
+                <div className="bg-primary mb-4 h-12"></div>
+                <div className="text-center" role="alert">
+                  {t("ConfigList.Table.NoResultsMatchingFilter")}
+                </div>
+                <div className="flex justify-center">
+                  <ToolTip
+                    content={t("ConfigList.Toolbar.Reset")}
+                    className="z-1000 xl:hidden"
                   >
-                    <span className="flex">
-                      {t("ConfigList.Toolbar.Reset")}
-                    </span>
-                    <IconX className="h-4 w-4 xl:ml-2" />
-                  </Button>
-                </ToolTip>
+                    <Button
+                      onClick={() => table.resetColumnFilters()}
+                      variant={"ghost"}
+                    >
+                      <span className="flex">
+                        {t("ConfigList.Toolbar.Reset")}
+                      </span>
+                      <IconX className="h-4 w-4 xl:ml-2" />
+                    </Button>
+                  </ToolTip>
+                </div>
               </div>
-            </div>
-          )
-        ) : (
-          <ConfigItemNoResultsDroppable />
-        )}
-        <div className="flex justify-start gap-2">
-          <Button
-            className="bg-pink-600 dark:bg-pink-900 text-white hover:bg-pink-500 dark:hover:bg-pink-700"
-            onClick={handleAddOutputConfig}
-          >
-            {t("ConfigList.Actions.OutputConfigItem.Add")}
-          </Button>
-          <Button
-            className="bg-teal-600 dark:bg-teal-900 text-white hover:bg-teal-500 dark:hover:bg-teal-700"
-            onClick={handleAddInputConfig}
-          >
-            {t("ConfigList.Actions.InputConfigItem.Add")}
-          </Button>
+            )
+          ) : (
+            <ConfigItemNoResultsDroppable />
+          )}
+          <div className="flex justify-start gap-2">
+            <Button
+              className="bg-pink-600 text-white hover:bg-pink-500 dark:bg-pink-900 dark:hover:bg-pink-700"
+              onClick={handleAddOutputConfig}
+              disabled={!hasActiveProfile}
+            >
+              {t("ConfigList.Actions.OutputConfigItem.Add")}
+            </Button>
+            <Button
+              className="bg-teal-600 text-white hover:bg-teal-500 dark:bg-teal-900 dark:hover:bg-teal-700"
+              onClick={handleAddInputConfig}
+              disabled={!hasActiveProfile}
+            >
+              {t("ConfigList.Actions.InputConfigItem.Add")}
+            </Button>
+          </div>
         </div>
       </div>
-    </div>
+    </ConfigItemTableContext.Provider>
   )
 }

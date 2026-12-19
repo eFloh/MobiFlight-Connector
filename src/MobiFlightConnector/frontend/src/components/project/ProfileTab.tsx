@@ -1,34 +1,58 @@
 import { ConfigFile } from "@/types"
 import { VariantProps } from "class-variance-authority"
-import { publishOnMessageExchange } from "@/lib/hooks/appMessage"
+import messageExchange from "@/lib/messageExchange"
 import { CommandFileContextMenu } from "@/types/commands"
 import { Button } from "@/components/ui/button"
 import { buttonVariants } from "@/components/ui/variants"
-import { forwardRef, useCallback, useEffect, useRef, useState } from "react"
+import {
+  CSSProperties,
+  forwardRef,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { cn } from "@/lib/utils"
 import { InlineEditLabel, InlineEditLabelRef } from "../InlineEditLabel"
-import { useDroppable } from "@dnd-kit/core"
+import { useDraggable, useDroppable } from "@dnd-kit/react"
+import { DragDropManager, Feedback } from "@dnd-kit/dom"
+import { RestrictToHorizontalAxis } from "@dnd-kit/abstract/modifiers"
+import { RestrictToElement } from "@dnd-kit/dom/modifiers"
 import ProfileTabContextMenu from "@/components/project/ProfileTab/ProfileTabContextMenu"
+import {
+  PROFILE_TAB_DRAG_TYPE,
+  profileTabPointerIntersection,
+} from "@/lib/dnd/profileTab"
 
 export interface ProfileTabProps extends VariantProps<typeof buttonVariants> {
   file: ConfigFile
   index: number
+  isLast?: boolean
   selectActiveFile: (index: number) => void
   resizeCallback?: () => void
+  shiftX?: number
+  isTabDragActive?: boolean
 }
+
+// The tab list that holds the dragged tab
+const getTabArea = (operation: DragDropManager["dragOperation"]) =>
+  operation.source?.element?.closest('[role="tablist"]') ?? null
 
 export const ProfileTab = forwardRef<HTMLDivElement, ProfileTabProps>(
   (
     {
       file,
       index,
+      isLast = false,
       variant,
       selectActiveFile: onSelectActiveFile,
       resizeCallback,
+      shiftX = 0,
+      isTabDragActive = false,
     }: ProfileTabProps,
     ref,
   ) => {
-    const { publish } = publishOnMessageExchange()
+    const { publish } = messageExchange
     const inlineEditRef = useRef<InlineEditLabelRef>(null)
     const buttonRef = useRef<HTMLButtonElement>(null)
 
@@ -66,24 +90,62 @@ export const ProfileTab = forwardRef<HTMLDivElement, ProfileTabProps>(
     // but hover outside of the input field, e.g. the menu button
     const groupHoverInputStyle = "group-hover:text-foreground"
 
-    const { setNodeRef } = useDroppable({
+    // Target for config items and for profile tabs
+    const { ref: droppableRef } = useDroppable({
       id: `file-button-${index}`,
       data: {
         type: `tab`,
         index: index,
+        isLast: isLast,
       },
+      collisionDetector: profileTabPointerIntersection,
     })
+
+    // Only the label button starts a drag
+    const { ref: draggableRef, handleRef } = useDraggable({
+      id: `profile-tab-${index}`,
+      type: PROFILE_TAB_DRAG_TYPE,
+      data: {
+        type: PROFILE_TAB_DRAG_TYPE,
+        index: index,
+        file: file,
+      },
+      // Replaces the provider's modifiers, tabs only move sideways
+      // and stay inside the tab area
+      modifiers: [
+        RestrictToHorizontalAxis,
+        RestrictToElement.configure({ element: getTabArea }),
+      ],
+      // No drop animation, avoids flying back to the old slot
+      plugins: [Feedback.configure({ dropAnimation: null })],
+    })
+
+    const shiftStyle: CSSProperties = {
+      transform: shiftX ? `translate3d(${shiftX}px, 0, 0)` : undefined,
+      transition: isTabDragActive
+        ? "transform 150ms cubic-bezier(0.25, 1, 0.5, 1)"
+        : undefined,
+    }
 
     const maxInputWidth = "max-w-60 xl:max-w-70 3xl:max-w-80"
     const labelClassName = `truncate transition-all duration-300 ease-in-out ${maxInputWidth}`
 
     const combinedRef = useCallback(
       (node: HTMLDivElement | null) => {
-        setNodeRef(node)
+        droppableRef(node)
+        draggableRef(node)
         if (typeof ref === "function") ref(node)
         else if (ref) ref.current = node
       },
-      [ref, setNodeRef],
+      [ref, droppableRef, draggableRef],
+    )
+
+    const combinedButtonRef = useCallback(
+      (node: HTMLButtonElement | null) => {
+        buttonRef.current = node
+        handleRef(node)
+      },
+      [handleRef],
     )
 
     useEffect(() => {
@@ -105,14 +167,15 @@ export const ProfileTab = forwardRef<HTMLDivElement, ProfileTabProps>(
 
     return (
       <div
-        className={`group flex flex-row justify-center border-b`}
+        className="group flex flex-row justify-center border-b"
+        style={shiftStyle}
         ref={combinedRef}
         role="tab"
         aria-selected={isActiveTab}
         title={optimisticLabel}
       >
         <Button
-          ref={buttonRef}
+          ref={combinedButtonRef}
           variant={variant}
           value={optimisticLabel}
           className={cn(

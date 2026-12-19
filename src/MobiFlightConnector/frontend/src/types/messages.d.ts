@@ -1,8 +1,13 @@
 import { Settings } from "http2"
-import { IConfigValueOnlyItem } from "./config"
+import { IConfigItem, IConfigValueOnlyItem, MobiFlightVariable } from "./config"
 import { JoystickDefinition, MidiControllerDefinition } from "./definitions"
 import { ProjectInfo } from "@/types/project"
-import { Controller, ControllerBinding } from "@/types/controller"
+import {
+  Controller,
+  ControllerBinding,
+  DeviceReference,
+} from "@/types/controller"
+import { vJoyDefinition } from "@/types/controller"
 
 export type AppMessageKey =
   | "StatusBarUpdate"
@@ -24,6 +29,16 @@ export type AppMessageKey =
   | "ConnectedControllers"
   | "AuthenticationStatus"
   | "ControllerBindingsUpdate"
+  | "ScanForInputResult"
+  | "MobiFlightVariablesUpdate"
+  | "ProSimDataRefDefinitionUpdate"
+  | "VJoyDefinitionsUpdate"
+  | "LogEntry"
+  | "ShutdownConfirmationRequested"
+  | "GoldSponsorsUpdate"
+  | "ConfigListUndoState"
+  | "ProfileMoveUndone"
+  | "LcdDisplayPreview"
 
 export type AppMessagePayload =
   | StatusBarUpdate
@@ -43,6 +58,23 @@ export type AppMessagePayload =
   | ConnectedControllers
   | AuthenticationStatus
   | ControllerBindingsUpdate
+  | ScanForInputResult
+  | ProSimDataRefDefinitionUpdate
+  | VJoyDefinitionsUpdate
+  | LogEntry
+  | ShutdownConfirmationRequested
+  | GoldSponsorsUpdate
+  | ConfigListUndoState
+  | ProfileMoveUndone
+  | LcdDisplayPreview
+
+// LcdDisplayPreview
+// is sent from the backend as the answer to CommandLcdDisplayPreview
+// the lines contain the text exactly as the LCD display shows it
+export interface LcdDisplayPreview {
+  GUID: string
+  Lines: string[]
+}
 
 // AppMessage is the message format
 // when receiving messages from the backend
@@ -119,6 +151,7 @@ export interface Notification {
     | "SimStopped"
     | "TestModeException"
     | "ProjectFileLoadError"
+    | "ConfigListUndoFailed"
   Guid?: string
   Context: Record<string, string> | null
 }
@@ -142,8 +175,38 @@ export interface AuthenticationStatus {
   Authenticated: boolean
 }
 
+export interface ConfigListUndoState {
+  CanUndo: boolean
+  History: string[]
+  HistoryStart: number
+}
+
+export interface ProfileMoveUndone {
+  FromIndex: number
+  ToIndex: number
+}
+
+export type ShutdownConfirmationRequested = Record<string, never>
+
 export type ControllerBindingsUpdate = {
   Bindings: ControllerBinding[]
+}
+
+export type ScanForInputResult = {
+  Controller: Controller
+  Device: DeviceReference
+}
+
+export type MobiFlightVariablesUpdate = {
+  Variables: MobiFlightVariable[]
+}
+
+export type ProSimDataRefDefinitionUpdate = {
+  DataRefs: Record<string, ProSimDataRefDefinition>
+}
+
+export type VJoyDefinitionsUpdate = {
+  Definitions: vJoyDefinition[]
 }
 
 // Not sure what this is for

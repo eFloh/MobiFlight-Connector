@@ -5,6 +5,7 @@ import {
   IConfigItem,
   IDeviceConfig,
 } from "@/types/config"
+import { hasInputAction } from "@/lib/configItem"
 import { DeviceElementType } from "@/types/deviceElements"
 import { IconBan, IconX } from "@tabler/icons-react"
 import { Row } from "@tanstack/react-table"
@@ -12,23 +13,23 @@ import { isEmpty } from "lodash-es"
 import { useTranslation } from "react-i18next"
 import StackedIcons from "@/components/icons/StackedIcons"
 import { useControllerDefinitionsStore } from "@/stores/definitionStore"
-import { mapJoystickDeviceNameToLabel } from "@/types/definitions"
+import { mapDeviceNameToLabel } from "@/types/definitions"
+import { useConfigItemStateValue } from "@/stores/configItemStateStore"
 
 interface ConfigItemTableDeviceCellProps {
   row: Row<IConfigItem>
 }
 
 function DetermineDeviceName(item: IConfigItem): string[] {
-  const deviceType = (item.Device as IDeviceConfig)?.Type ?? item.DeviceType
-  const deviceName = (item.Device as IDeviceConfig)?.Name ?? item.DeviceName
-  
+  const deviceName = (item.Device as IDeviceConfig)?.Name
+
   if (!deviceName || isEmpty(deviceName)) {
-    if (deviceType === "InputAction") {
+    if (hasInputAction(item)) {
       return ["Input Action"]
     }
     return ["-"]
   }
-  
+
   const deviceNames = deviceName.split("|").map((name) => name.trim())
   return deviceNames
 }
@@ -38,7 +39,7 @@ function DetermineSubIndices(item: IConfigItem): string[] {
   const subIndex =
     extendedDevice?.SubIndex != null ? `${extendedDevice.SubIndex}` : null
   const firstName =
-    ((item.Device as IDeviceConfig)?.Name ?? item.DeviceName)?.split("|")[0] ??
+    ((item.Device as IDeviceConfig)?.Name)?.split("|")[0] ??
     ""
 
   const pins = extendedDevice?.Pin?.split("|")
@@ -57,27 +58,23 @@ function ConfigItemTableDeviceCell({ row }: ConfigItemTableDeviceCellProps) {
   const { t } = useTranslation()
   const { JoystickDefinitions, MidiControllerDefinitions } =
     useControllerDefinitionsStore()
+
   const item = row.original as IConfigItem
-  const Status = item.Status
-  const Device = Status && !isEmpty(Status["Device"])
+  // access the runtime state efficiently
+  const runtimeState = useConfigItemStateValue(item.GUID)
+
+  const Status = runtimeState?.Status ?? item.Status
+  const hasDeviceError = Status && !isEmpty(Status["Device"])
 
   const controllerName = item.Controller?.Name ?? ""
-
-  const joystickDefinition = JoystickDefinitions.find(
-    (i) => i.InstanceName == controllerName,
-  )
-
-  const midiControllerDefinition = MidiControllerDefinitions.find(
-    (i) => i.InstanceName == controllerName,
-  )
 
   const deviceNames = DetermineDeviceName(item)
   const deviceName = deviceNames[0]
   const subIndices = DetermineSubIndices(item)
+  const isInputAction = hasInputAction(item)
 
   const deviceType =
-    (item.Device as IDeviceConfig)?.Type ??
-    (!isEmpty(item.DeviceType) ? item.DeviceType : "-")
+    (item.Device as IDeviceConfig)?.Type ?? (isInputAction ? "InputAction" : null)
 
   const icon = (
     <DeviceIcon
@@ -85,15 +82,14 @@ function ConfigItemTableDeviceCell({ row }: ConfigItemTableDeviceCellProps) {
       variant={(deviceType ?? "default") as DeviceElementType}
     />
   )
-  const mappedLabel =
-    joystickDefinition != null
-      ? (mapJoystickDeviceNameToLabel(joystickDefinition, deviceName) ??
-        deviceName)
-      : midiControllerDefinition != null
-        ? (midiControllerDefinition.ProcessedLabels?.[deviceName] ?? deviceName)
-        : deviceName
+  const mappedLabel = mapDeviceNameToLabel(
+    controllerName,
+    deviceName,
+    JoystickDefinitions,
+    MidiControllerDefinitions,
+  )
 
-  const statusIcon = Device ? (
+  const statusIcon = hasDeviceError ? (
     <StackedIcons
       bottomIcon={icon}
       topIcon={
@@ -107,18 +103,26 @@ function ConfigItemTableDeviceCell({ row }: ConfigItemTableDeviceCellProps) {
     `Types.${deviceType?.replace("MobiFlight.OutputConfigItem", "").replace("MobiFlight.InputConfigItem", "")}`,
   )
 
-  const tooltipLabel = Device
+  const tooltipLabel = hasDeviceError
     ? t(`ConfigList.Status.Device.${Status["Device"]}`)
     : typeLabel
 
-  return deviceType != "-" ? (
+  return (item.Device != null || isInputAction) ? (
     <ToolTip content={tooltipLabel}>
       <div className="flex flex-row items-center gap-2">
         {statusIcon}
-        <div className="hidden flex-col lg:flex truncate">
-          <div className="max-w-full inline-block truncate" data-testid="device-name">{mappedLabel}</div>
+        <div className="hidden flex-col truncate lg:flex">
+          <div
+            className="inline-block max-w-full truncate"
+            data-testid="device-name"
+          >
+            {mappedLabel}
+          </div>
           {subIndices.length > 0 && (
-            <div className="flex flex-row items-center gap-2 truncate text-xs text-slate-400" data-testid="device-sub-index">
+            <div
+              className="flex flex-row items-center gap-2 truncate text-xs text-slate-400"
+              data-testid="device-sub-index"
+            >
               {subIndices.filter((index) => index != null).join(", ")}
             </div>
           )}

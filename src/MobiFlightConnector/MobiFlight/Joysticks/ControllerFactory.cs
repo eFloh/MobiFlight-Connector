@@ -1,7 +1,9 @@
+using MobiFlight.Joysticks.Cdu;
+using MobiFlight.Joysticks.FreeJoy;
 using MobiFlight.Joysticks.VKB;
-using MobiFlight.Joysticks.Winwing;
+using MobiFlight.Joysticks.WinCtrl;
+using MobiFlight.Joysticks.IIDB;
 using SharpDX.DirectInput;
-using WebSocketSharp.Server;
 
 namespace MobiFlight.Joysticks
 {
@@ -23,14 +25,26 @@ namespace MobiFlight.Joysticks
                 return true;
             }
 
-            // Check for Winwing devices
-            if (WinwingControllerFactory.CanCreate(vendorId, productId))
+            // Check for WinCtrl devices
+            if (WinCtrlControllerFactory.CanCreate(vendorId, productId))
             {
                 return true;
             }
 
             // Check for VKB devices
             if (vendorId == VKBDevice.VKB_VENDOR_ID)
+            {
+                return true;
+            }
+
+            // Check for IIDB devices
+            if (vendorId == IIDBDevice.IIDB_VENDOR_ID)
+            {
+                return true;
+            }
+
+            // Check for FreeJoy boards
+            if (vendorId == FreeJoyController.FREEJOY_VENDOR_ID && productId == FreeJoyController.FREEJOY_PRODUCT_ID)
             {
                 return true;
             }
@@ -42,6 +56,16 @@ namespace MobiFlight.Joysticks
             }
 
             if (instanceName.Trim().Contains("BU0836"))
+            {
+                return true;
+            }
+
+            if (instanceName == "WINGFLEX DAP500")
+            {
+                return true;
+            }
+
+            if (instanceName == "WINGFLEX GMP")
             {
                 return true;
             }
@@ -81,7 +105,7 @@ namespace MobiFlight.Joysticks
             int vendorId,
             int productId,
             JoystickDefinition definition,
-            WebSocketServer wsServer)
+            ICduWebsocketHub hub)
         {
             var instanceName = deviceInstance.InstanceName;
 
@@ -91,16 +115,28 @@ namespace MobiFlight.Joysticks
                 return new Octavi.Octavi(diJoystick, definition);
             }
 
-            // Handle Winwing devices by vendor/product ID
-            if (WinwingControllerFactory.CanCreate(vendorId, productId))
+            // Handle WinCtrl devices by vendor/product ID
+            if (WinCtrlControllerFactory.CanCreate(vendorId, productId))
             {
-                return WinwingControllerFactory.Create(diJoystick, definition, vendorId, productId, wsServer);
+                return WinCtrlControllerFactory.Create(diJoystick, definition, vendorId, productId, hub);
             }
 
             // Handle VKB devices by vendor ID
             if (vendorId == VKBDevice.VKB_VENDOR_ID)
             {
                 return new VKBDevice(diJoystick, definition);
+            }
+
+            // Handle IIDB devices by vendor ID
+            if (vendorId == IIDBDevice.IIDB_VENDOR_ID)
+            {
+                return new IIDBDevice(diJoystick, definition);
+            }
+
+            // Handle FreeJoy boards by vendor/product ID
+            if (vendorId == FreeJoyController.FREEJOY_VENDOR_ID && productId == FreeJoyController.FREEJOY_PRODUCT_ID)
+            {
+                return new FreeJoyController(diJoystick, definition);
             }
 
             // Handle AuthentiKit by instance name
@@ -112,6 +148,16 @@ namespace MobiFlight.Joysticks
             if (instanceName.Trim().Contains("BU0836"))
             {
                 return new Bodnar.BodnarBoard(32, diJoystick, definition);
+            }
+
+            if (instanceName == "WINGFLEX DAP500")
+            {
+                return new WingFlex.Dap500(diJoystick, definition);
+            }
+
+            if (instanceName == "WINGFLEX GMP")
+            {
+                return new WingFlex.Gmp(diJoystick, definition);
             }
 
             // Return null to indicate this should be handled as a standard Joystick

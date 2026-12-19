@@ -1,6 +1,4 @@
 ﻿using HidSharp;
-using HidSharp.Reports;
-using HidSharp.Reports.Input;
 using System;
 using System.Collections.Generic;
 
@@ -10,11 +8,8 @@ namespace MobiFlight.Joysticks.VKB
     {
         public const int VKB_VENDOR_ID = 0x231D;
         const int ENCODER_MISSED_MESSAGE_THRESHOLD = 5; // How many missed encoder messages are allowed before we need to log them - chosen arbitrarily
-        private HidStream Stream;
-        private readonly HidDevice Device;
         private readonly new VKBLedContainer Lights = new VKBLedContainer();
-        private HidDeviceInputReceiver InputReceiver;
-        private readonly byte[] InputReportBuffer = new byte[64];
+        private readonly HidReportReceiver Receiver = new HidReportReceiver();
         private readonly SortedList<byte, VKBEncoder> Encoders = new SortedList<byte, VKBEncoder>();
         int lastSeqNo = -1;
 
@@ -36,15 +31,15 @@ namespace MobiFlight.Joysticks.VKB
             if (Stream == null)
             {
                 Stream = Device.Open();
-                Stream.ReadTimeout = System.Threading.Timeout.Infinite;
             }
 
-            if (InputReceiver == null)
+            if (!Receiver.IsRunning)
             {
-                // We use our own descriptor since the one we get from Windows/HIDSharp has been altered and encoder data is missing
-                InputReceiver = new ReportDescriptor(VKBHidReport.Descriptor).CreateHidDeviceInputReceiver();
-                InputReceiver.Received += OnHidReportReceived;
-                InputReceiver.Start(Stream);
+                // The descriptor Windows reconstructs for this device is altered and misses the
+                // encoder monitoring report (0x08, 64 bytes incl. report ID), so don't trust the
+                // reported max input length blindly.
+                int bufferSize = Math.Max(64, Device.GetMaxInputReportLength());
+                Receiver.Start(Stream, bufferSize, OnReportReceived, OnReadError, "VKB-HID-Reader");
             }
         }
 
@@ -89,7 +84,7 @@ namespace MobiFlight.Joysticks.VKB
                         EncoderIncList.Add(encoderIndex, new JoystickDevice { Name = $"Button {1000 + 10 * encoderIndex + (int)encoderAction}", Label = input.Label, Type = DeviceType.Button, JoystickDeviceType = input.Type });
                     }
                     // Rename the original buttons to keep indexing intact and ensure compatibility with devices not configured to use encoder channels.
-                    Buttons.FindAll(but => but.Label == input.Label).ForEach(but => but.Label += " (Legacy DirectInput)"); 
+                    Buttons.FindAll(but => but.Label == input.Label).ForEach(but => but.Label += " (Legacy DirectInput)");
                 }
             }
             foreach (var encdec in EncoderDecList)
@@ -119,7 +114,7 @@ namespace MobiFlight.Joysticks.VKB
             base.EnumerateOutputDevices();
         }
 
-        public override void SetOutputDeviceState(string name, byte state)
+        protected override void OnSetOutputDeviceState(string name, byte state)
         {
             Lights.UpdateState(name, state);
         }
@@ -130,7 +125,7 @@ namespace MobiFlight.Joysticks.VKB
             // Only send message if there are non-zero LEDs to be updated
             if (data[7] == 0)
             {
-                return; 
+                return;
             }
 
             try
@@ -143,25 +138,39 @@ namespace MobiFlight.Joysticks.VKB
             }
         }
 
-        private void OnHidReportReceived(object sender, System.EventArgs e)
+        private void OnReportReceived(HidReport inputReport)
         {
-            var inputReceiver = sender as HidDeviceInputReceiver;
-            while (inputReceiver?.TryRead(InputReportBuffer, 0, out _) ?? false)
+            ProcessInputReport(inputReport);
+        }
+
+        protected void ProcessInputReport(HidReport inputReport)
+        {
+            if (inputReport.Buffer.Length < 4)
             {
-                byte ReportId = InputReportBuffer[0];
-                if (ReportId != 0x08) // 0x08 = Monitoring channel / virtual bus
-                {
-                    continue;
-                }
-
-                byte MessageType = InputReportBuffer[1];
-                if (MessageType != 0x13) // 0x13 = Encoder status
-                {
-                    continue;
-                }
-
-                ParseEncoderReport(InputReportBuffer);
+                return;
             }
+
+            if (inputReport.ReportId != 0x08) // 0x08 = Monitoring channel / virtual bus
+            {
+                return;
+            }
+
+            if (inputReport.Buffer[1] != 0x13) // 0x13 = Encoder status
+            {
+                return;
+            }
+
+            // The encoder parser works on the raw report including the report ID byte.
+            ParseEncoderReport(inputReport.Buffer);
+        }
+
+        private void OnReadError(Exception exception)
+        {
+            // Axes and buttons keep working through DirectInput; only the encoder channel
+            // is lost. Device removal itself is detected by the DirectInput polling.
+            Log.Instance.log($"VKB encoder channel read failed: {exception.Message}", LogSeverity.Error);
+            Stream?.Close();
+            Stream = null;
         }
 
         private void ParseEncoderReport(byte[] Report)
@@ -205,10 +214,25 @@ namespace MobiFlight.Joysticks.VKB
             foreach (InputEventArgs e in events)
             {
                 // Process the encoder events created by the encoder object.
-                e.Name = Name;
-                e.Serial = SerialPrefix + DIJoystick.Information.InstanceGuid.ToString();
+                e.Controller = new Base.Controller()
+                {
+                    Name = Name,
+                    Serial = Serial
+                };
+
                 TriggerButtonPressed(this, e);
             }
+        }
+
+        public override void Shutdown()
+        {
+            Receiver.Stop();
+            if (Stream != null)
+            {
+                Stream.Close();
+                Stream = null;
+            }
+            base.Shutdown();
         }
 
         public static HidDevice GetMatchingHidDevice(SharpDX.DirectInput.Joystick joystick)

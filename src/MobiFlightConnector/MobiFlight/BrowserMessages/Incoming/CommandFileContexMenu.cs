@@ -8,7 +8,10 @@ namespace MobiFlight.BrowserMessages.Incoming
     {
         rename,
         remove,
-        export
+        export,
+        moveLeft,
+        moveRight,
+        move
     }
     public class CommandFileContextMenu
     {
@@ -19,5 +22,8 @@ namespace MobiFlight.BrowserMessages.Incoming
         public int Index { get; set; }
         [JsonProperty("file")] // Matches the lowercase "item" in JSON
         public ConfigFile File { get; set; }
+        // used by "move"
+        [JsonProperty("targetIndex")]
+        public int? TargetIndex { get; set; }
     }
 }

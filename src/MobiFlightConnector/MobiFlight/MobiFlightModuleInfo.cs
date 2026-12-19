@@ -1,4 +1,5 @@
-﻿using System;
+﻿using MobiFlight.Base;
+using System;
 
 namespace MobiFlight
 {
@@ -12,6 +13,8 @@ namespace MobiFlight
         public String Config { get; set; }
         public String HardwareId { get; set; }
         public Board Board { get; set; }
+        /// <summary><see cref="ConnectionStatus.Busy"/> or <see cref="ConnectionStatus.NotResponding"/> for a port that can't be used, <see cref="ConnectionStatus.Detected"/> for all other ports.</summary>
+        public ConnectionStatus ConnectionStatus { get; set; }
         public String Version
         {
             get { return _version; }
@@ -31,6 +34,7 @@ namespace MobiFlight
         {
             Version latestVersion = new Version(Board.Info.LatestFirmwareVersion);
             Version currentVersion;
+
             try
             {
                 currentVersion = new Version(Version != null ? Version : "0.0.0");
@@ -39,11 +43,17 @@ namespace MobiFlight
             {
                 currentVersion = new Version("0.0.0");
             }
-            return (
-                // ignore the developer board that has 0.0.1
-                currentVersion.CompareTo(new Version("0.0.1")) != 0 &&
-                // and update when version lower than latest
-                currentVersion.CompareTo(latestVersion) < 0);
+            
+            // PR firmware uses version 0.0.<PR_NUMBER>, so don't require an update.
+            if (currentVersion.IsDevOrPullRequestBuild() )
+            {
+                return false;
+            }
+            // and update when version lower than latest
+            return currentVersion.CompareTo(latestVersion) < 0;
+
+
+
         }
 
     }

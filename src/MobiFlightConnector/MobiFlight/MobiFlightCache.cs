@@ -1,4 +1,4 @@
-﻿using MobiFlight.Config;
+﻿using MobiFlight.Base;
 using MobiFlight.Monitors;
 using System;
 using System.Collections.Concurrent;
@@ -38,6 +38,14 @@ namespace MobiFlight
         /// Gets raised whenever the initial scan for modules is done
         /// </summary>
         public event EventHandler LookupFinished;
+        /// <summary>
+        /// Gets raised whenever a port on the ignore list is detected
+        /// </summary>
+        public event EventHandler IgnoredPortDetected;
+        /// <summary>
+        /// Gets raised whenever a port is detected that is in use by another application or does not respond
+        /// </summary>
+        public event EventHandler BusyPortDetected;
 
 #pragma warning disable IDE0044 // Add readonly modifier.
         private volatile List<MobiFlightModuleInfo> AvailableComModules = new List<MobiFlightModuleInfo>();
@@ -46,6 +54,9 @@ namespace MobiFlight
 
         private readonly Timer KeepAwakeTimer = new Timer();
         const int KeepAwakeIntervalInMinutes = 5; // 5 Minutes
+
+        /// <summary>Produces HOLD/REPEAT/LONG_RELEASE from modules' raw PRESS/RELEASE events.</summary>
+        private readonly SyntheticButtonEventGenerator VirtualButtonEvents = new SyntheticButtonEventGenerator();
         
         /// <summary>
         /// list of known modules.
@@ -63,6 +74,8 @@ namespace MobiFlight
             // ticks every KeepAwakeIntervalInMinutes
             KeepAwakeTimer.Interval = KeepAwakeIntervalInMinutes * 60 * 1000;
             KeepAwakeTimer.Tick += (s, e) => DeactivateConnectedModulePowerSave();
+
+            VirtualButtonEvents.OnSyntheticEvent += (s, e) => OnButtonPressed?.Invoke(s, e);
         }
 
         public void Start()
@@ -142,23 +155,37 @@ namespace MobiFlight
                 return;
             }
 
-            Task<MobiFlightModule> task = Task.Run(() =>
+            var task = Task.Run(() =>
             {
-                MobiFlightModule module = new MobiFlightModule(portDetails.Name, portDetails.Board);
-                module.Connect();
-                
+                MobiFlightModule module = new MobiFlightModule(portDetails.Name, portDetails.Board)
+                {
+                    // Initialize with the original HardwareId from the PortDetails
+                    // to ensure correct identification
+                    HardwareId = portDetails.HardwareId
+                };
+
+                var connectResult = module.Connect();
+                if (connectResult != ConnectResult.Connected)
+                {
+                    return (module, connectResult);
+                }
+
                 MobiFlightModuleInfo devInfo = module.GetInfo() as MobiFlightModuleInfo;
-                // Store the hardware ID for later use
-                devInfo.HardwareId = portDetails.HardwareId;
-                module.HardwareId = devInfo.HardwareId;
 
                 if (!module.HasMfFirmware())
                     module.Disconnect();
 
-                return module;
-            });
+                return (module, connectResult);
+            }).ConfigureAwait(false);
 
-            var result = await task;
+            var (result, connectResult) = await task;
+
+            if (connectResult != ConnectResult.Connected)
+            {
+                OnBusyPortDetected(connectResult, portDetails);
+                await CheckIfLookUpFinished();
+                return;
+            }
 
             OnCompatibleBoardDetected(result.ToMobiFlightModuleInfo());
 
@@ -175,10 +202,11 @@ namespace MobiFlight
         {
             var currentModuleCount = AvailableComModules.Count;
             var allModulesDetected = await Task.Delay(TimeSpan.FromMilliseconds(3000))
-                      .ContinueWith(_ => { return currentModuleCount == AvailableComModules.Count; });
+                      .ContinueWith(_ => { return currentModuleCount == AvailableComModules.Count; })
+                      .ConfigureAwait(false);
 
             if (!allModulesDetected || !isFirstTimeLookup) return false;
-            
+
             isFirstTimeLookup = false;
 
             Log.Instance.log($"End looking up connected modules. {AvailableComModules.Count} found.", LogSeverity.Debug);
@@ -193,13 +221,32 @@ namespace MobiFlight
             var ignoredPort = new MobiFlightModuleInfo()
             {
                 Port = portDetails.Name,
-                Type = "Ignored",
+                Type = MobiFlightModule.TYPE_IGNORED,
                 Name = $"Ignored Device at Port {portDetails.Name}",
                 Board = portDetails.Board,
                 HardwareId = portDetails.HardwareId
             };
 
             AvailableComModules.Add(ignoredPort);
+            IgnoredPortDetected?.Invoke(ignoredPort, EventArgs.Empty);
+        }
+
+        private void OnBusyPortDetected(ConnectResult connectResult, PortDetails portDetails)
+        {
+            var label = connectResult == ConnectResult.PortBusy ? "Controller in use by other app" : "Controller not responding";
+
+            var busyPort = new MobiFlightModuleInfo()
+            {
+                Port = portDetails.Name,
+                Type = MobiFlightModule.TYPE_BUSYPORT,
+                Name = label,
+                Board = portDetails.Board,
+                HardwareId = portDetails.HardwareId,
+                ConnectionStatus = connectResult == ConnectResult.PortBusy ? ConnectionStatus.Busy : ConnectionStatus.NotResponding
+            };
+
+            AvailableComModules.Add(busyPort);
+            BusyPortDetected?.Invoke(busyPort, EventArgs.Empty);
         }
 
         private void OnMobiFlightBoardDetected(MobiFlightModule module)
@@ -330,8 +377,8 @@ namespace MobiFlight
 
             AvailableComModules.Sort(
                 (item1, item2) => {
-                    if (item1.Type == "Ignored" && item2.Type != "Ignored") return 1;
-                    if (item1.Type != "Ignored" && item2.Type == "Ignored") return -1;
+                    if (item1.Type == MobiFlightModule.TYPE_IGNORED && item2.Type != MobiFlightModule.TYPE_IGNORED) return 1;
+                    if (item1.Type != MobiFlightModule.TYPE_IGNORED && item2.Type == MobiFlightModule.TYPE_IGNORED) return -1;
                     return item1.Name.CompareTo(item2.Name);
                 });
             return AvailableComModules;
@@ -342,6 +389,44 @@ namespace MobiFlight
             if (!Available())
                 return new List<MobiFlightModule>();
             return Modules.Values;
+        }
+
+        /// <summary>
+        /// Adds a port to or removes it from the ignore list and checks the port again,
+        /// so that the change applies without restarting MobiFlight (issue #1694)
+        /// </summary>
+        public virtual void SetPortIgnored(string port, bool ignored)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(port);
+
+            var settings = Properties.Settings.Default;
+            settings.IgnoredComPortsList = UpdateIgnoredPortsList(settings.IgnoredComPortsList, port, ignored);
+            // Same as the classic MobiFlight settings: the list is active as soon as it has entries
+            settings.IgnoreComPorts = settings.IgnoredComPortsList.Length > 0;
+
+            // A port that is not connected right now is ignored, or not, the next time it is detected
+            var detectedPort = AvailableComModules.Find(m => m.Port == port);
+            if (detectedPort is null) return;
+
+            var portDetails = new PortDetails { Name = port, Board = detectedPort.Board, HardwareId = detectedPort.HardwareId };
+            SerialPortMonitor_PortUnavailable(this, portDetails);
+            SerialPortMonitor_PortAvailable(this, portDetails);
+        }
+
+        /// <summary>
+        /// Returns the comma separated ignore list with the port added or removed, sorted and without empty entries.
+        /// </summary>
+        internal static string UpdateIgnoredPortsList(string ignoredPorts, string port, bool ignored)
+        {
+            var ports = (ignoredPorts ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(p => p != port)
+                .ToList();
+
+            if (ignored) ports.Add(port);
+            ports.Sort();
+
+            return string.Join(",", ports);
         }
 
         private List<string> GetIgnoredPorts()
@@ -414,7 +499,16 @@ namespace MobiFlight
 
         public void Module_OnButtonPressed(object sender, InputEventArgs e)
         {
-            OnButtonPressed?.Invoke(sender, e);
+            foreach (var classified in VirtualButtonEvents.Observe(e))
+            {
+                OnButtonPressed?.Invoke(sender, classified);
+            }
+        }
+
+        /// <summary>See SyntheticButtonEventGenerator.ResolveTimings.</summary>
+        public void SetButtonTimingsResolver(Func<InputEventArgs, List<ButtonTimings>> resolver)
+        {
+            VirtualButtonEvents.ResolveTimings = resolver;
         }
 
         /// <summary>
@@ -424,6 +518,7 @@ namespace MobiFlight
         public bool Shutdown()
         {
             Log.Instance.log("Disconnecting all modules.", LogSeverity.Debug);
+            VirtualButtonEvents.Stop();
             if (Available())
             {
                 foreach (MobiFlightModule module in Modules.Values)
@@ -460,35 +555,14 @@ namespace MobiFlight
                 MobiFlightModule module = GetModuleBySerial(serial);
                 if (module == null) return;
 
-                if (name != null && name.Contains("|")) {
-                    var pins = name.Split('|');
-                    foreach(string pin in pins) {
-                        if (!string.IsNullOrEmpty(pin.Trim()))
-                        {
-                            var iValue = (Int32)Math.Round(Double.Parse(value));
-                            module.SetPin("base", pin, iValue);
-                        }
-                    };
-                } else
-                {
-                    var iValue = (Int32)Math.Round(Double.Parse(value));
-                    module.SetPin("base", name, iValue);
-                }
+                var iValue = (Int32)Math.Round(Double.Parse(value));
+                module.SetPin("base", name, iValue);
 
-            }
-            catch (ConfigErrorException e)
-            {
-                throw e;
             }
             catch (FormatException e)
             {
                 // do nothing
                 // maybe log this some time in the future
-            }
-            catch (Exception e)
-            {
-                throw e;
-                //this.ConnectionLost(this, new EventArgs());
             }
         } //setValue()
 
@@ -634,6 +708,31 @@ namespace MobiFlight
             }
         }
 
+        public void MoveStepper(Controller controller, OutputConfig.Stepper configStepper, int steps)
+        {
+            try
+            {
+                MobiFlightModule module = GetModuleBySerial(controller?.Serial);
+                MobiFlightStepper stepper = module.GetStepper(configStepper?.Address);
+                
+                int CurrentValue = stepper.Position();
+                int NextValue = (CurrentValue + steps);
+
+                SetStepper(
+                    controller.Serial,
+                    configStepper.Address,
+                    (NextValue).ToString(),
+                    configStepper.OutputRev,
+                    configStepper.OutputRev,
+                    configStepper.CompassMode
+                );
+            }
+            catch (Exception e)
+            {
+                throw new ArcazeCommandExecutionException(i18n._tr("ConfigErrorException_SettingStepper"), e);
+            }
+        }
+
         /// <summary>
         /// set the display module
         /// </summary>
@@ -713,11 +812,12 @@ namespace MobiFlight
 
         public void Stop()
         {
+            VirtualButtonEvents.Stop();
             foreach (MobiFlightModule module in Modules.Values)
             {
                 module.Stop();
             }
-            
+
             variables.Clear();
             StopKeepAwake();
         }
@@ -825,19 +925,6 @@ namespace MobiFlight
             return result;
         }
 
-        public Dictionary<String, List<BaseDevice>> FindAllConnectedSteppers()
-        {
-            var result = new Dictionary<String, List<BaseDevice>>();
-            foreach (var module in Modules.Values)
-            {
-                var stepperList = module.GetConnectedOutputDevices().Where(p => p.Type == DeviceType.Stepper).ToList();
-                if (stepperList.Count == 0) continue;
-                
-                result.Add(module.Name, stepperList);
-            }
-            return result;
-        }
-
         public void Set(string serial, OutputConfig.CustomDevice deviceConfig, string value)
         {
             if (serial == null)
@@ -883,5 +970,6 @@ namespace MobiFlight
             KeepAwakeTimer.Stop();
             ActivateConnectedModulePowerSave();
         }
+
     }
 }

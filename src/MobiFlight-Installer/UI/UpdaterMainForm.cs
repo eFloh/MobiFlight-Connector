@@ -8,21 +8,19 @@ namespace MobiFlightInstaller.UI
 {
     public partial class UpdaterMainForm : Form
     {
-
         private string _downloadURL = "";
         private string _downloadChecksum = "";
         private WebClient _webClient;
         private string CurrentFileName = "";
 
-        public UpdaterMainForm()
+        public UpdaterMainForm(bool isBeta = false)
         {
             InitializeComponent();
 
             Log.Instance.log("No args, Updater start auto install last version", LogSeverity.Debug);
 
-            bool IsMfHaveBetaEnable = MobiFlightHelperMethods.GetMfBetaOptionValue();
             var CurVersion = new Version(MobiFlightUpdaterModel.GetInstalledVersion());
-            var TargetVersion = new Version(MobiFlightUpdaterModel.GetTheLastVersionNumberAvailable(IsMfHaveBetaEnable));
+            var TargetVersion = new Version(MobiFlightUpdaterModel.GetTheLastVersionNumberAvailable(isBeta));
             var result = CurVersion.CompareTo(TargetVersion);
             if (result < 0) // direct install last release version if MF don't exist OR if a new version is available
             {
@@ -73,7 +71,7 @@ namespace MobiFlightInstaller.UI
                 _downloadChecksum = MobiFlightUpdaterModel.resultList[Version]["checksum"];
                 CurrentFileName = Directory.GetCurrentDirectory() + "\\" + MobiFlightUpdaterModel.GetFileName(_downloadURL);
 
-                if (!MobiFlightUpdaterModel.CheckIfFileIsHere(CurrentFileName, _downloadChecksum)) //compare checksum if download the file is needeed
+                if (!MobiFlightUpdaterModel.CheckIfFileIsHere(CurrentFileName, _downloadChecksum)) //compare checksum if download the file is needed
                 {
 
                     UpdaterProgressBar.Value = 0;

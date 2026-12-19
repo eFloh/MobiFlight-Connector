@@ -17,6 +17,23 @@
     "Error": {
       "FallbackTitle": "Ooops... something went wrong!",
       "Unknown": "An unknown error occurred."
+    },
+    "ComboBox": {
+      "NoOptions": "No options.",
+      "Placeholder": "Select...",
+      "SearchPlaceholder": "Search..."
+    },
+    "Copy": "Copy",
+    "Paste": "Paste",
+    "NewFeature": "New",
+    "Close": "Close",
+    "FacetedFilter": {
+      "Selected": "{{items}} selected",
+      "Clear": "Clear filters",
+      "NoResultsFound": "No results found."
+    },
+    "Filter": {
+      "All": "All"
     }
   },
   "MainMenu": {
@@ -30,6 +47,10 @@
       "RecentProjects.None": "No projects",
       "Exit": "Exit"
     },
+    "Edit": {
+      "Label": "Edit",
+      "Undo": "Undo"
+    },
     "View": {
       "Label": "View",
       "Zoom": {
@@ -41,6 +62,10 @@
           "In": "Ctrl++",
           "Out": "Ctrl+-"
         }
+      },
+      "Log": {
+        "Show": "Show Log Panel",
+        "Hide": "Hide Log Panel"
       }
     },
     "Extras": {
@@ -49,6 +74,7 @@
       "MSFS.ReinstallWASMModule": "Re-install WASM Module",
       "CopyLogs": "Copy logs to clipboard",
       "ControllerBindings": "Controller Bindings",
+      "ManageControllers": "Controller Management",
       "Settings": "Settings"
     },
     "Help": {
@@ -71,6 +97,7 @@
     "ShiftRegister": "Output Shift Register",
     "CustomDevice": "Custom Device",
     "InputShiftRegister": "Input Shift Register",
+    "InputMultiplexer": "Input Multiplexer",
     "Button": "Button",
     "Encoder": "Encoder",
     "AnalogInput": "Analog Input",
@@ -88,7 +115,9 @@
       "Merge": "From existing project",
       "Rename": "Rename",
       "Remove": "Remove",
-      "Export": "Export"
+      "Export": "Export...",
+      "MoveLeft": "Move left",
+      "MoveRight": "Move right"
     },
     "Toolbar": {
       "Save": {
@@ -96,7 +125,8 @@
         "NoChanges": "No changes to save",
         "Success": "Saved successfully"
       },
-      "Settings": "Settings"
+      "Settings": "Settings",
+      "Reload": "Reload from disk"
     },
     "Execution": {
       "AutoRun": {
@@ -176,18 +206,31 @@
       },
       "Aircraft": {
         "Label": "Aircraft",
-        "HelpText": "Select the aircraft for this project."
+        "HelpText": "Select the aircraft for this project.",
+        "Description": "Select one or more aircraft that are enabled for this project. Presets will be limited to the selected aircraft.",
+        "Dialog": {
+          "Title": "Aircraft Settings",
+          "Description": "Select one or more aircraft that should be enabled for this project.",
+          "SelectedAircraft": {
+            "Title": "Selected Aircraft",
+            "Count": "{{count}} selected",
+            "None": "No aircraft selected. No filter will apply. All presets will be available."
+          },
+          "AvailableAircraft": {
+            "Title": "Available Aircraft",
+            "Count": "{{count}} available",
+            "None": "No aircraft available."
+          },
+          "SearchPlaceholder": "Search aircraft...",
+          "NoAircraftFound": "No additional aircraft available."
+        },
+        "EditList": "Edit aircraft list",
+        "NotSupported": "Aircraft selection is not supported for this sim."
       },
       "Buttons": {
         "Create": "Create project",
         "Update": "Update project"
       }
-    },
-    "UnsavedChanges": {
-      "Title": "Unsaved changes",
-      "Description": "You have unsaved changes in your project. What would you like to do?",
-      "Save": "Save changes",
-      "Discard": "Discard changes"
     }
   },
   "ConfigList": {
@@ -199,10 +242,7 @@
         "ConfigType": "Config Type",
         "Device": "Controller",
         "Type": "Devices",
-        "Name": "Names",
-        "Selected": "{{items}} selected",
-        "Clear": "Clear filters",
-        "NoResultsFound": "No results found."
+        "Name": "Names"
       },
       "NotSet": "not set",
       "Reset": "Reset filters",
@@ -253,6 +293,14 @@
         "DefaultName": "New Input Config"
       }
     },
+    "ContextMenu": {
+      "Label": "Actions",
+      "Edit": "Edit",
+      "Rename": "Rename",
+      "Delete": "Delete",
+      "Duplicate": "Duplicate",
+      "Test": "Test"
+    },
     "Status": {
       "Precondition": {
         "normal": "Normal",
@@ -281,7 +329,7 @@
       },
       "ConfigRef": {
         "Missing": "One or more referenced configs are missing.",
-        "OK": "All referenced configs are available."
+        "OK": "All references are available."
       }
     },
     "Notification": {
@@ -289,6 +337,24 @@
         "Message": "New config created but not visible.",
         "Description": "Your config doesn't match the current filter settings so it is not visible in the list.",
         "Action": "Reset filters"
+      }
+    },
+    "History": {
+      "Item": {
+        "Added": "Added",
+        "Duplicated": "Duplicated",
+        "Deleted": "Deleted",
+        "Renamed": "Renamed",
+        "Edited": "Edited",
+        "Toggled": "Toggled",
+        "Moved": "Moved"
+      },
+      "Profile": {
+        "Added": "Profile added",
+        "Rename": "Profile renamed",
+        "Deleted": "Profile deleted",
+        "Merged": "Profiles merged",
+        "Moved": "Profile moved"
       }
     }
   },
@@ -317,6 +383,11 @@
     "ProjectFileLoadError": {
       "Title": "Project could not be loaded",
       "Description": "An error occurred on loading {{fileName}} - {{errorMessage}}"
+    },
+    "ConfigListUndoFailed": {
+      "Title": "Undo failed",
+      "Description": "Could not undo {{action}}. The history has been preserved. See the logs for details.",
+      "UnknownAction": "Unknown action"
     }
   },
   "Startup": {
@@ -327,6 +398,11 @@
     "Finished": "Finished.",
     "Test": {
       "Loading": "Loading..."
+    },
+    "GoldSponsors": {
+      "Description": "Thanks to our <gold>Gold Sponsors</gold> for fueling the development of MobiFlight.",
+      "LogoAlt": "{{sponsorName}} logo",
+      "OpenSponsorLink": "Open {{sponsorName}} website"
     }
   },
   "Feed": {
@@ -342,10 +418,16 @@
   },
   "Dialog": {
     "General": {
+      "GoBack": "Go back",
       "Cancel": "Cancel",
       "Close": "Close",
+      "Save": "Save",
+      "Done": "Done",
       "SaveChanges": "Save changes",
-      "ApplyChanges": "Apply changes"
+      "ApplyChanges": "Apply changes",
+      "DiscardChanges": "Discard changes",
+      "ResetFilters": "Reset filters",
+      "PendingChangesMessage": "You have pending changes. Apply them first, or click Cancel to close this dialog without saving."
     },
     "ControllerBinding": {
       "Title": "Controller Bindings",
@@ -359,7 +441,51 @@
       },
       "ControllersInProject": "{{count}} Controllers used in project",
       "ConnectedControllers": "{{count}} Controllers connected to PC",
-      "AllSet": "All set! Your project is completely configured."
+      "AllSet": "All set! Your project is completely configured.",
+      "SelectController": "Select a controller",
+      "SearchController": "Search controller...",
+      "NoControllerFound": "No controller found."
+    },
+    "History": {
+      "Undo": "Undo",
+      "Title": "History",
+      "Original": "Original configuration",
+      "ConfigurationChanged": "Configuration changed",
+      "Oldest": "Oldest state",
+      "Current": "Current state",
+      "NameChanged": "Name changed",
+      "TriggerChanged": "Trigger changed",
+      "Precondition": {
+        "Added": "Added",
+        "Removed": "Removed",
+        "Changed": "Changed",
+        "Enabled": "Enabled",
+        "Disabled": "Disabled"
+      },
+      "Modifier": {
+        "Added": "Added",
+        "Removed": "Removed",
+        "Enabled": "Enabled",
+        "Disabled": "Disabled",
+        "ExpressionChanged": "Expression changed",
+        "Changed": "Changed"
+      },
+      "Reference": {
+        "Added": "Added",
+        "Removed": "Removed",
+        "Enabled": "Enabled",
+        "Disabled": "Disabled",
+        "Changed": "Edited"
+      },
+      "Action": {
+        "TypeChanged": "Action type changed",
+        "Changed": "Action changed"
+      }
+    },
+    "UnsavedChanges": {
+      "Title": "Discard changes?",
+      "Description": "You have unsaved changes. Are you sure you want to discard them?",
+      "KeepEditing": "Keep editing"
     }
   },
   "Auth": {
@@ -391,6 +517,46 @@
     },
     "Action": {
       "Upgrade": "Upgrade"
+    }
+  },
+  "LogPanel": {
+    "Title": "Logs",
+    "Empty": "Waiting for log entries",
+    "Filter": {
+      "Placeholder": "Filter log entries...",
+      "NoResults": "No entries matching filter.",
+      "Clear": "Clear filters"
+    },
+    "Resume": "Resume scrolling",
+    "Pause": "Pause scrolling",
+    "Close": "Close log panel"
+  },
+  "About": {
+    "Tabs": {
+      "About": "About",
+      "Licenses": "Licenses"
+    },
+    "Contact": {
+      "Title": "How to contact us",
+      "Discord": {
+        "Title": "Discord",
+        "Description": "Join our community server"
+      },
+      "Email": {
+        "Title": "Email",
+        "Description": "info@mobiflight.com"
+      }
+    },
+    "Ecosystem": {
+      "Title": "MobiFlight Ecosystem"
+    },
+    "Licenses": {
+      "Title": "Libraries & Dependencies",
+      "Description": "Libraries used by MobiFlight Connector - Thanks to the authors for making them available!"
+    },
+    "Credits": {
+      "Font": "by Gijs de Rooij",
+      "ThankYou": "Thank You!"
     }
   }
 }

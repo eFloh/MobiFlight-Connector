@@ -2,7 +2,7 @@ import { useEffect } from "react"
 import i18next from "i18next"
 import { useAppMessage } from "@/lib/hooks/appMessage"
 import { useProjectStore } from "@/stores/projectStore"
-import { Project } from "@/types"
+import { LogEntry, Project } from "@/types"
 import {
   AuthenticationStatus,
   BoardDefinitions,
@@ -12,8 +12,12 @@ import {
   HubHopState,
   JoystickDefinitions,
   MidiControllerDefinitions,
+  MobiFlightVariablesUpdate,
   ProjectStatus,
+  ProSimDataRefDefinitionUpdate,
   RecentProjects,
+  ConfigListUndoState,
+  ProfileMoveUndone,
 } from "@/types/messages"
 import Settings from "@/types/settings"
 import { useRecentProjects, useSettingsStore } from "@/stores/settingsStore"
@@ -30,11 +34,17 @@ import { ProjectInfo } from "@/types/project"
 import { useSearchParams } from "react-router"
 import _ from "lodash"
 import { Controller } from "@/types/controller"
+import { useVariableStore } from "@/stores/variableStore"
+import { useProSimDataRefStore } from "@/stores/prosimDataRefStore"
+import { useLogsStore } from "@/stores/logsStore"
+import { useQueryClient } from "@tanstack/react-query"
+import { useHistoryStore } from "@/stores/historyStore"
 
 export const useBackendStateAppMessages = () => {
   const [queryParameters] = useSearchParams()
 
-  const { project, setProject, setProjectStatus, setControllerBindings } = useProjectStore()
+  const { project, setProject, setProjectStatus, setControllerBindings } =
+    useProjectStore()
   const { setRecentProjects } = useRecentProjects()
   const { setSettings } = useSettingsStore()
   const { setControllers } = useControllerStore()
@@ -44,14 +54,39 @@ export const useBackendStateAppMessages = () => {
     setMidiControllerDefinitions,
   } = useControllerDefinitionsStore()
   const { setIsRunning, setIsTesting } = useExecutionStateStore()
+  const { setVariables } = useVariableStore()
+  const { setDataRefs } = useProSimDataRefStore()
 
   const setHubHopState = useHubHopStateActions()
   const auth = useAuth()
+  const { addLog } = useLogsStore()
+
+  const queryClient = useQueryClient()
+
+  const setCanUndoConfigList = useHistoryStore(
+    (state) => state.setCanUndoConfigList,
+  )
+
+  const setConfigListUndoHistory = useHistoryStore(
+    (state) => state.setConfigListUndoHistory,
+  )
+
+  useAppMessage("ConfigListUndoState", (message) => {
+    const state = message.payload as ConfigListUndoState
+    setCanUndoConfigList(state.CanUndo)
+
+    setConfigListUndoHistory(state.History ?? [], state.HistoryStart ?? 0)
+  })
 
   useAppMessage("Project", (message) => {
     const project = message.payload as Project
     console.log("Project message received", project)
     setProject(project)
+  })
+
+  useAppMessage("ProfileMoveUndone", (message) => {
+    const { FromIndex, ToIndex } = message.payload as ProfileMoveUndone
+    useProjectStore.getState().updateActiveIndexAfterMove(FromIndex, ToIndex)
   })
 
   useAppMessage("RecentProjects", (message) => {
@@ -105,7 +140,17 @@ export const useBackendStateAppMessages = () => {
 
   useAppMessage("HubHopState", (message) => {
     const state = message.payload as HubHopState
+    console.log("HubHopState message received", state)
     setHubHopState(state)
+
+    if (state.Result === "Success") {
+      queryClient.invalidateQueries({
+        queryKey: ["msfs-presets"],
+      })
+      queryClient.invalidateQueries({
+        queryKey: ["xplane-presets"],
+      })
+    }
   })
 
   useAppMessage("ConnectedControllers", (message) => {
@@ -139,8 +184,28 @@ export const useBackendStateAppMessages = () => {
 
   useAppMessage("ControllerBindingsUpdate", (message) => {
     const controllerBindings = message.payload as ControllerBindingsUpdate
-    console.log("ControllerBindingsUpdate message received", controllerBindings.Bindings)
+    console.log(
+      "ControllerBindingsUpdate message received",
+      controllerBindings.Bindings,
+    )
     setControllerBindings(controllerBindings.Bindings)
+  })
+
+  useAppMessage("MobiFlightVariablesUpdate", (message) => {
+    const update = message.payload as MobiFlightVariablesUpdate
+    console.log("MobiFlightVariablesUpdate message received", update)
+    setVariables(update.Variables)
+  })
+
+  useAppMessage("ProSimDataRefDefinitionUpdate", (message) => {
+    const update = message.payload as ProSimDataRefDefinitionUpdate
+    console.log("ProSimDataRefDefinitionUpdate message received", message)
+    setDataRefs(update.DataRefs)
+  })
+
+  useAppMessage("LogEntry", (message) => {
+    const log = message.payload as LogEntry
+    addLog(log)
   })
 
   // this is only for easier UI testing
@@ -153,34 +218,24 @@ export const useBackendStateAppMessages = () => {
     ) {
       ;(async () => {
         const testProject = (
-          await import("@/../tests/data/project.testdata.json", {
-            assert: { type: "json" },
-          })
+          await import("@/../tests/data/project.testdata.json")
         ).default as Project
-        const testJsDefinition = (
-          await import("@/../tests/data/joystick.definition.json", {
-            assert: { type: "json" },
-          })
-        ).default as JoystickDefinition
+        const testJsDefinitions = (
+          await import("@/../tests/data/joystick.definition.json")
+        ).default as JoystickDefinition[]
         const testMidiDefinition = (
-          await import("@/../tests/data/midicontroller.definition.json", {
-            assert: { type: "json" },
-          })
+          await import("@/../tests/data/midicontroller.definition.json")
         ).default as MidiControllerDefinition
         const testRecentProjects = (
-          await import("@/../tests/data/recentProjects.testdata.json", {
-            assert: { type: "json" },
-          })
+          await import("@/../tests/data/recentProjects.testdata.json")
         ).default as ProjectInfo[]
         const testControllers = (
-          await import("@/../tests/data/connectedControllers.testdata.json", {
-            assert: { type: "json" },
-          })
+          await import("@/../tests/data/connectedControllers.testdata.json")
         ).default as Controller[]
 
         setProject(testProject)
         setRecentProjects(testRecentProjects)
-        setJoystickDefinitions([testJsDefinition])
+        setJoystickDefinitions(testJsDefinitions)
         setMidiControllerDefinitions([testMidiDefinition])
         setControllers(testControllers)
       })()

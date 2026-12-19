@@ -10,6 +10,10 @@ import Dashboard from "@/pages/Dashboard"
 import Plain from "@/pages/Plain"
 import { Route, Routes, useLocation } from "react-router"
 import StartupProgress from "@/components/StartupProgress"
+import AboutModal from "./components/modals/Aboutmodal"
+import SettingsModal from "./components/modals/SettingsModal"
+import ControllerDetails from "@/components/controllers/ControllerDetails"
+import ControllerManagementDialog from "@/components/controllers/ControllerManagementDialog"
 
 export function AppRoutes() {
   const location = useLocation()
@@ -30,8 +34,14 @@ export function AppRoutes() {
         <Route path="/home/:content" element={<App />}>
           <Route index element={<Dashboard />} />
         </Route>
-        <Route path="/config" element={<App />}>
+        <Route path="/config/:configId?" element={<App />}>
           <Route index element={<ConfigListPage />} />
+        </Route>
+        <Route path="/controllers" element={<App />}>
+          <Route element={<ControllerManagementDialog />}>
+            <Route index element={null} />
+            <Route path=":serial" element={<ControllerDetails />} />
+          </Route>
         </Route>
         <Route index path="/index.html" element={<App />} />
 
@@ -55,6 +65,8 @@ export function AppRoutes() {
           <Route path="/project/new" element={<ProjectFormModal />} />
           <Route path="/project/edit" element={<ProjectFormModal />} />
           <Route path="/bindings" element={<ControllerBindingsModal />} />
+          <Route path="/about" element={<AboutModal />} />
+          <Route path="/settings" element={<SettingsModal />} />
         </Routes>
       )}
 

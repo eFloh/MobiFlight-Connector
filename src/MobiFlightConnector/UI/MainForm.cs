@@ -1,9 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Windows.Forms;
-using System.Diagnostics;
 #if ARCAZE
 #endif
 using System.Runtime.InteropServices;
@@ -23,10 +22,19 @@ using System.IO;
 using MobiFlight.BrowserMessages.Incoming;
 using MobiFlight.BrowserMessages;
 using MobiFlight.BrowserMessages.Outgoing;
+using MobiFlight.BrowserMessages.Publisher;
+using MobiFlight.BrowserMessages.Transport;
 using System.Drawing;
 using MobiFlight.BrowserMessages.Incoming.Handler;
 using System.ComponentModel;
 using MobiFlight.Controllers;
+using MobiFlight.UI.StateBadge;
+using MobiFlight.Base.LogAppender;
+using MobiFlight.Base.Legacy;
+using MobiFlight.BrowserMessages.Incoming.Handler;
+using MobiFlight.BrowserMessages.Incoming;
+using MobiFlight.BrowserMessages.Outgoing;
+using System.Collections.ObjectModel;
 
 namespace MobiFlight.UI
 {
@@ -47,6 +55,13 @@ namespace MobiFlight.UI
 
         private CmdLineParams cmdLineParams;
         private ExecutionManager execManager;
+        private MessageServer messageServer;
+
+        private long _projectChangeRevision = 0;
+
+        private long _listSeriesRevision = -1;
+        private int _listSeriesRemaining = 0;
+        private bool _wasDirtyBeforeListSeries;
 
         protected Dictionary<string, string> AutoLoadConfigs = new Dictionary<string, string>();
 
@@ -61,6 +76,9 @@ namespace MobiFlight.UI
         private bool IsMSFSRunning = false;
         private bool frontendReady = false;
 
+        // we need this property to control global logging during unit tests
+        protected virtual bool LogIsEnabled { get => true; }
+
         public ExecutionManager ExecutionManager
         {
             get { return execManager; }
@@ -70,7 +88,9 @@ namespace MobiFlight.UI
         {
             if (Properties.Settings.Default.Language != "")
             {
-                System.Threading.Thread.CurrentThread.CurrentUICulture = new System.Globalization.CultureInfo(Properties.Settings.Default.Language);
+                var cultureInfo = Base.UiCultureResolver.FromSetting(Properties.Settings.Default.Language);
+                System.Threading.Thread.CurrentThread.CurrentUICulture = cultureInfo;
+                System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = cultureInfo;
             }
         }
 
@@ -80,6 +100,7 @@ namespace MobiFlight.UI
         public event EventHandler<Project> ProjectLoaded;
 
         private readonly LogAppenderFile logAppenderFile = new LogAppenderFile();
+        private readonly MessageExchangeAppender frontendAppender = new Base.LogAppender.MessageExchangeAppender();
 
         private int StartupProgressValue = 0;
 
@@ -97,6 +118,8 @@ namespace MobiFlight.UI
                 );
             }
         }
+
+        private CommandShutdownHandler commandShutdownHandler;
 
         private HubHopState hubHopState = new HubHopState();
         public HubHopState HubHopState
@@ -119,26 +142,33 @@ namespace MobiFlight.UI
 
         private void InitializeLogging()
         {
-            LogAppenderLogPanel logAppenderTextBox = new LogAppenderLogPanel(logPanel1);
-
-            Log.Instance.AddAppender(logAppenderTextBox);
             Log.Instance.AddAppender(logAppenderFile);
-            Log.Instance.AddAppender(new Base.LogAppender.MessageExchangeAppender());
-            Log.Instance.LogJoystickAxis = Properties.Settings.Default.LogJoystickAxis;
-            Log.Instance.Enabled = Properties.Settings.Default.LogEnabled;
-            logPanel1.Visible = Log.Instance.Enabled;
-            logSplitter.Visible = Log.Instance.Enabled;
+            Log.Instance.AddAppender(frontendAppender);
 
+            ApplyLogSettings(Properties.Settings.Default);
+
+            Log.Instance.log($"MobiFlight version {CurrentVersion()}", LogSeverity.Info);
+            Log.Instance.log($"Logger initialized {Log.Instance.Severity}", LogSeverity.Info);
+        }
+
+        private void ApplyLogSettings(Properties.Settings settings)
+        {
+            // Logging is always enabled when running UI
+            // During unit tests, we can disable logging by overriding LogIsEnabled
+            Log.Instance.Enabled = LogIsEnabled;
+
+            // Properties.Settings.Default.LogEnabled controls the visibility of the log panel
+
+            Log.Instance.LogJoystickAxis = settings.LogJoystickAxis;
             try
             {
-                Log.Instance.Severity = (LogSeverity)Enum.Parse(typeof(LogSeverity), Properties.Settings.Default.LogLevel, true);
+                Log.Instance.Severity = (LogSeverity)Enum.Parse(typeof(LogSeverity), settings.LogLevel, true);
             }
             catch (Exception e)
             {
+                Log.Instance.Severity = LogSeverity.Info;
                 Log.Instance.log("Unknown log level.", LogSeverity.Error);
             }
-            Log.Instance.log($"MobiFlight version {CurrentVersion()}", LogSeverity.Info);
-            Log.Instance.log($"Logger initialized {Log.Instance.Severity}", LogSeverity.Info);
         }
 
         private static void SetCurrentWorkingDirectory()
@@ -157,6 +187,7 @@ namespace MobiFlight.UI
             Properties.Settings.Default.SettingChanging += new System.Configuration.SettingChangingEventHandler(Default_SettingChanging);
             Properties.Settings.Default.SettingsSaving += (s, e) =>
             {
+                ApplyLogSettings(Properties.Settings.Default);
                 PublishSettings();
             };
 
@@ -178,6 +209,9 @@ namespace MobiFlight.UI
         {
             // this shall happen before anything else
             InitializeFrontendSubscriptions();
+
+            // Start messaging before InitializeComponent() creates FrontendPanel/WebViews below.
+            InitializeMessaging();
 
             // set up the old winforms UI
             InitializeUILanguage();
@@ -201,32 +235,65 @@ namespace MobiFlight.UI
             InitializeTracking();
         }
 
+        /// <summary>Captures the UI SynchronizationContext and starts the message server. Overridden as a no-op in tests - see MainFormTests.TestableMainForm.</summary>
+        protected virtual void InitializeMessaging()
+        {
+            if (System.Threading.SynchronizationContext.Current == null)
+                System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Forms.WindowsFormsSynchronizationContext());
+            MessageExchange.Instance.SetSynchronizationContext(System.Threading.SynchronizationContext.Current);
+
+            InitializeMessageServer();
+        }
+
+        private void InitializeMessageServer()
+        {
+            var port = Properties.Settings.Default.FrontendWebSocketPort;
+
+#if DEBUG
+            var allowedOrigin = "http://localhost:5173";
+#else
+            var allowedOrigin = "https://mobiflight.app";
+#endif
+
+            messageServer = new MessageServer(port, allowedOrigin);
+
+            try
+            {
+                messageServer.Start();
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"Failed to start frontend WebSocket server on port {port}: {ex.Message}", LogSeverity.Error);
+                _showError("MobiFlight won't work correctly because the frontend WebSocket server failed to start. Please check that port " + port + " is not blocked by a firewall or already in use by another application.");
+
+                return;
+            }
+
+            MessageExchange.Instance.SetPublisher(new WebSocketServerPublisher(messageServer));
+        }
+
         private void InitializeFrontendSubscriptions()
         {
-            MessageExchange.Instance.Subscribe<CommandFrontendState>((message) =>
+            // OnUiThread: drives the whole OnFrontendReady boot sequence, which touches WinForms
+            // controls throughout. Remove as that boot sequence moves to React.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandFrontendState>((message) =>
             {
-                if (message.Route == "/start" && message.State == CommandFrontendState.RouteState.Ready && !frontendReady)
+                if (message.Route != "/start" || message.State != CommandFrontendState.RouteState.Ready) return;
+
+                if (!frontendReady)
                 {
                     frontendReady = true;
                     OnFrontendReady(null, EventArgs.Empty);
                 }
-            });
-
-            MessageExchange.Instance.Subscribe<CommandConfigContextMenu>((message) =>
-            {
-                var msg = message;
-                if (msg.Action != "edit") return;
-                if (msg.Item.Type == typeof(OutputConfigItem).Name)
+                else
                 {
-                    OpenOutputConfigWizardForId(message.Item.GUID);
-                }
-                else if (msg.Item.Type == typeof(InputConfigItem).Name)
-                {
-                    OpenInputConfigWizardForId(message.Item.GUID);
+                    // Reconnect: re-push state without repeating the one-time boot.
+                    PublishFullState();
                 }
             });
 
-            MessageExchange.Instance.Subscribe<CommandAddConfigFile>((message) =>
+            // OnUiThread: AddNewFileToProject / mergeToolStripMenuItem_Click touch WinForms state.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandAddConfigFile>((message) =>
             {
                 if (message.Type == CommandAddConfigFileType.create)
                 {
@@ -238,43 +305,78 @@ namespace MobiFlight.UI
                 }
             });
 
+            // OnUiThread: OpenExportConfigFileDialog shows a WinForms dialog.
+            // All other profile actions are handled in ExecutionManager.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandFileContextMenu>((message) =>
+            {
+                if (message.Action != CommandFileContextMenuAction.export) return;
+                OpenExportConfigFileDialog(message.Index);
+            });
+
             var commandMainMenuHandler = new CommandMainMenuHandler(this);
 
-            MessageExchange.Instance.Subscribe<CommandMainMenu>((message) =>
+            // OnUiThread: opens dialogs / menu actions.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandMainMenu>((message) =>
             {
                 commandMainMenuHandler.Handle(message);
             });
 
+            commandShutdownHandler = new CommandShutdownHandler(this);
+
+            MessageExchange.Instance.SubscribeOnUiThread<CommandShutdown>((message) =>
+            {
+                commandShutdownHandler.Handle(message);
+            });
+
             var commandProjectToolbarHandler = new CommandProjectToolbarHandler(this);
-            MessageExchange.Instance.Subscribe<CommandProjectToolbar>((message) =>
+            // OnUiThread: toolbar actions touch WinForms state.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandProjectToolbar>((message) =>
             {
                 commandProjectToolbarHandler.Handle(message);
             });
 
-            MessageExchange.Instance.Subscribe<CommandDiscardChanges>((message) =>
+            var commandUpdateSettingsHandler = new CommandUpdateSettingsHandler(() => execManager);
+            // OnUiThread: restarting the HID and MIDI managers must run on the UI thread.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandUpdateSettings>((message) =>
+            {
+                commandUpdateSettingsHandler.Handle(message);
+            });
+
+            var commandUpdateControllerSettingsHandler = new CommandUpdateControllerSettingsHandler(() => execManager);
+            // OnUiThread: same manager restarts as for CommandUpdateSettings.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandUpdateControllerSettings>((message) =>
+            {
+                commandUpdateControllerSettingsHandler.Handle(message);
+            });
+
+            // OnUiThread: SetTitle touches Form.Text.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandDiscardChanges>((message) =>
             {
                 ProjectHasUnsavedChanges = false;
                 SetTitle("");
             });
 
+            // Not OnUiThread: no WinForms/shared state, just URL validation + Process.Start.
             MessageExchange.Instance.Subscribe<CommandOpenLinkInBrowser>((message) =>
             {
-                if (!message.Url.IsValidUrl())
+                if (!message.Url.IsValidUrl() && !message.Url.IsValidEmailLink())
                 {
                     Log.Instance.log($"Invalid URL: {message.Url}", LogSeverity.Warn);
                     return;
                 }
-                Process.Start(message.Url);
+                ProcessHelpers.OpenUrl(message.Url);
             });
 
-            MessageExchange.Instance.Subscribe<CommandControllerBindingsUpdate>((message) =>
+            // OnUiThread: ProjectOrConfigFileHasChanged touches WinForms state.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandControllerBindingsUpdate>((message) =>
             {
                 ControllerBindingService.UpdateControllerBindings(execManager.Project, message.Bindings);
                 MessageExchange.Instance.Publish(execManager.Project);
                 ProjectOrConfigFileHasChanged();
             });
 
-            MessageExchange.Instance.Subscribe<CommandUserAuthentication>((message) =>
+            // OnUiThread: BeginAuthProcess/EndAuthProcess navigate and toggle Visible on the auth WebView.
+            MessageExchange.Instance.SubscribeOnUiThread<CommandUserAuthentication>((message) =>
             {
 
                 if (message.State == CommandUserAuthenticationState.started)
@@ -284,7 +386,7 @@ namespace MobiFlight.UI
 
                 // Only evaluate success if AuthProcess is still in progress.
                 // Once the auth process is completed, we want to ignore any further messages.
-                if (message.State == CommandUserAuthenticationState.success && 
+                if (message.State == CommandUserAuthenticationState.success &&
                     frontendPanel1.AuthProcessInProgress)
                 {
                     frontendPanel1.EndAuthProcess();
@@ -304,118 +406,6 @@ namespace MobiFlight.UI
                     });
                 }
             });
-        }
-
-        private void OpenOutputConfigWizardForId(string guid)
-        {
-            if (this.InvokeRequired)
-            {
-                this.Invoke((Action)(() => OpenOutputConfigWizardForId(guid)));
-                return;
-            }
-
-            var cfg = execManager.ConfigItems.Find(c => c.GUID == guid);
-            if (cfg == null) return;
-            if (!(cfg is OutputConfigItem)) return;
-
-            // Show a modal dialog after the current event handler is completed, to avoid potential reentrancy caused by running a nested message loop in the WebView2 event handler.
-            System.Threading.SynchronizationContext.Current.Post((_) =>
-            {
-                EditConfigWithWizard(cfg as OutputConfigItem, false);
-            }, null);
-        }
-
-        private void EditConfigWithWizard(OutputConfigItem cfg, bool create)
-        {
-            // refactor!!! dependency to arcaze cache etc not nice
-            ConfigWizard wizard = new ConfigWizard(execManager,
-                                            cfg,
-#if ARCAZE
-                                            execManager.getModuleCache(),
-                                            execManager.getModuleCache().GetArcazeModuleSettings(),
-#endif
-                                            execManager.ConfigItems.Where(item => item is OutputConfigItem).Cast<OutputConfigItem>().ToList(),
-                                            execManager.GetAvailableVariables(),
-                                            execManager.Project.ToProjectInfo()
-                                          )
-            {
-                StartPosition = FormStartPosition.CenterParent
-            };
-            wizard.SettingsDialogRequested += ConfigPanel_SettingsDialogRequested;
-
-            MessageExchange.Instance.Publish(new OverlayState() { Visible = true });
-
-            if (wizard.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            {
-                if (wizard.ConfigHasChanged())
-                {
-                    // we have to update the config
-                    // using the duplicated config 
-                    // that the user edited with the wizard
-                    var index = execManager.ConfigItems.FindIndex(c => c.GUID == cfg.GUID);
-                    execManager.ConfigItems[index] = wizard.Config;
-                    MessageExchange.Instance.Publish(new ConfigValuePartialUpdate() { ConfigItems = new List<IConfigItem>() { wizard.Config } });
-                    OnConfigItemHasChanged(wizard.Config, null);
-                }
-            }
-
-            MessageExchange.Instance.Publish(new OverlayState() { Visible = false });
-        }
-
-        private void OpenInputConfigWizardForId(string guid)
-        {
-            if (this.InvokeRequired)
-            {
-                this.Invoke((Action)(() => OpenInputConfigWizardForId(guid)));
-                return;
-            }
-
-            var cfg = execManager.ConfigItems.Find(c => c.GUID == guid);
-            if (cfg == null || !(cfg is InputConfigItem)) return;
-
-            // Show a modal dialog after the current event handler is completed, to avoid potential reentrancy caused by running a nested message loop in the WebView2 event handler.
-            System.Threading.SynchronizationContext.Current.Post((_) =>
-            {
-                _editConfigWithInputWizard(cfg as InputConfigItem, false);
-            }, null);
-        }
-
-        private void _editConfigWithInputWizard(InputConfigItem cfg, bool create)
-        {
-            // refactor!!! dependency to arcaze cache etc not nice
-            InputConfigWizard wizard = new InputConfigWizard(
-                                execManager,
-                                cfg,
-#if ARCAZE
-                                execManager.getModuleCache(),
-                                execManager.getModuleCache().GetArcazeModuleSettings(),
-#endif
-                                execManager.ConfigItems.Where(item => item is OutputConfigItem).Cast<OutputConfigItem>().ToList(),
-                                execManager.GetAvailableVariables(),
-                                execManager.Project.ToProjectInfo()
-                                )
-            {
-                StartPosition = FormStartPosition.CenterParent
-            };
-
-            wizard.SettingsDialogRequested += ConfigPanel_SettingsDialogRequested;
-
-            MessageExchange.Instance.Publish(new OverlayState() { Visible = true });
-            if (wizard.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            {
-                if (wizard.ConfigHasChanged())
-                {
-                    // we have to update the config
-                    // using the duplicated config 
-                    // that the user edited with the wizard
-                    var index = execManager.ConfigItems.FindIndex(c => c.GUID == cfg.GUID);
-                    execManager.ConfigItems[index] = wizard.Config;
-                    MessageExchange.Instance.Publish(new ConfigValuePartialUpdate() { ConfigItems = new List<IConfigItem>() { wizard.Config } });
-                    OnConfigItemHasChanged(wizard.Config, null);
-                    execManager.OnInputConfigSettingsChanged(wizard.Config, null);
-                }
-            }
-            MessageExchange.Instance.Publish(new OverlayState() { Visible = false });
         }
 
         private void InitializeTracking()
@@ -492,12 +482,15 @@ namespace MobiFlight.UI
             }
         }
 
-        private void MainForm_Shown(object sender, EventArgs e)
+        private async void MainForm_Shown(object sender, EventArgs e)
         {
             // Check for updates before loading anything else
-#if (!DEBUG)
-            AutoUpdateChecker.CheckForUpdate(true);
-#endif
+            try
+            {
+                await AutoUpdateChecker.CheckForUpdate(true);
+            } catch (Exception ex) {
+                Log.Instance.log($"Error checking for updates: {ex.Message}", LogSeverity.Error);
+            }
         }
 
         private async void OnFrontendReady(object sender, EventArgs e)
@@ -507,19 +500,6 @@ namespace MobiFlight.UI
 
             // Initialize the custom device configurations
             CustomDevices.CustomDeviceDefinitions.LoadDefinitions();
-
-            if (Properties.Settings.Default.Started == 0)
-            {
-                OnFirstStart();
-            }
-
-            if (Properties.Settings.Default.Started > 0 && (Properties.Settings.Default.Started % 30 == 0))
-            {
-                OnRepeatedStart();
-            }
-
-            Properties.Settings.Default.Started = Properties.Settings.Default.Started + 1;
-
             cmdLineParams = new CmdLineParams(Environment.GetCommandLineArgs());
             InitializeExecutionManager();
 
@@ -537,6 +517,38 @@ namespace MobiFlight.UI
             xPlaneDirectToolStripMenuItem.Image = Properties.Resources.warning;
             toolStripConnectedDevicesIcon.Image = Properties.Resources.warning;
 
+#if ARCAZE
+            _initializeArcazeModuleSettings();
+#endif
+            Update();
+            Refresh();
+
+            await PublishStartupState();
+            OnStartupCompleted();
+        }
+
+        private void OnStartupCompleted()
+        {
+            if (Properties.Settings.Default.Started == 0)
+            {
+                OnFirstStart();
+            }
+
+            if (Properties.Settings.Default.Started > 0 && (Properties.Settings.Default.Started % 30 == 0))
+            {
+                OnRepeatedStart();
+            }
+
+            Properties.Settings.Default.Started = Properties.Settings.Default.Started + 1;
+        }
+
+        /// <summary>One-time boot tail - only ever called once, from OnFrontendReady.</summary>
+        private async Task PublishStartupState()
+        {
+            // Let the frontend appender know that frontend is ready
+            // so that we can dequeue available log messages
+            frontendAppender.FrontendAvailable = true;
+
             updateNotifyContextMenu(false);
 
             // Reset the Title of the Main Window so that it displays the Version too.
@@ -545,14 +557,35 @@ namespace MobiFlight.UI
             StartupProgressValue = 0;
             MessageExchange.Instance.Publish(new StatusBarUpdate { Value = StartupProgressValue, Text = "Startup.Starting" });
 
-#if ARCAZE
-            _initializeArcazeModuleSettings();
-#endif
-            Update();
-            Refresh();
-
             PublishSettings();
             await InitializeRecentProjectsListAsync();
+
+            if (execManager == null) return;
+            MessageExchange.Instance.Publish(execManager.Project);
+        }
+
+        /// <summary>
+        /// Re-sends a snapshot of the app's current live state on a reconnect (backend restart,
+        /// dev HMR, sleep/wake, network blip) - NOT the startup sequence. Excludes transient
+        /// one-off events (Notification, OverlayState, AuthenticationStatus) and anything the
+        /// 200ms tick already keeps current (ConfigValueRawAndFinalUpdate).
+        /// </summary>
+        private void PublishFullState()
+        {
+            PublishSettings();
+            PublishProjectList();
+
+            // Following messages all depend on an existing execManager instance.
+            if (execManager == null) return;
+
+            MessageExchange.Instance.Publish(execManager.Project);
+            MessageExchange.Instance.Publish(new ProjectStatus { HasChanged = ProjectHasUnsavedChanges });
+            UpdateExecutionState();
+            execManager.PublishConnectedDevices();
+            MessageExchange.Instance.Publish(new MobiFlightVariablesUpdate
+            {
+                Variables = execManager.GetAvailableVariables().Values.ToList()
+            });
         }
 
         private async Task InitializeRecentProjectsListAsync()
@@ -586,6 +619,63 @@ namespace MobiFlight.UI
             execManager = new ExecutionManager(this.Handle);
             execManager.OnConfigHasChanged += OnConfigItemHasChanged;
             execManager.OnProjectChanged += ExecManager_OnProjectChanged;
+
+
+            execManager.OnConfigListActionRecorded += (sender, args) =>
+            {
+                if (_listSeriesRemaining == 0 ||
+                    _projectChangeRevision != _listSeriesRevision)
+                {
+                    // Start a new consecutive list-action series.
+                    _wasDirtyBeforeListSeries =
+                        ProjectHasUnsavedChanges;
+
+                    _listSeriesRemaining = 0;
+                }
+
+                _listSeriesRemaining++;
+
+                // OnConfigHasChanged will run after this event.
+                _listSeriesRevision = _projectChangeRevision + 1;
+            };
+
+            execManager.OnConfigListActionUndone += (sender, args) =>
+            {
+                if (_listSeriesRemaining == 0)
+                    return;
+
+                // OnConfigHasChanged already ran for this Undo.
+                if (_projectChangeRevision != _listSeriesRevision + 1)
+                {
+                    // Another change occurred. Keep the project dirty.
+                    _listSeriesRemaining = 0;
+                    return;
+                }
+
+                _listSeriesRemaining--;
+                _listSeriesRevision = _projectChangeRevision;
+
+                if (_listSeriesRemaining == 0)
+                {
+                    // All recorded list actions have been undone.
+                    ProjectHasUnsavedChanges =
+                        _wasDirtyBeforeListSeries;
+
+                    SetProjectFilePathInTitle();
+                }
+            };
+
+            execManager.OnConfigListCreationApplied += (sender, args) =>
+            {
+                if (_listSeriesRemaining > 0 &&
+                    _projectChangeRevision == _listSeriesRevision + 1)
+                {
+                    // Applying changes to the most recently created
+                    // item belongs to the same Add/Duplicate action.
+                    _listSeriesRevision = _projectChangeRevision;
+                }
+            };
+
             execManager.OnExecute += new EventHandler(ExecManager_Executed);
             execManager.OnStopped += new EventHandler(ExecManager_Stopped);
             execManager.OnStarted += new EventHandler(ExecManager_Started);
@@ -624,6 +714,7 @@ namespace MobiFlight.UI
 
         private void ProjectOrConfigFileHasChanged(bool updateControllerBindings = false)
         {
+            _projectChangeRevision++;
             if (updateControllerBindings)
             {
                 var currentControllerBindings = execManager.Project.ControllerBindings;
@@ -639,6 +730,13 @@ namespace MobiFlight.UI
                     );
                 }
             }
+
+            // Publish the updated list of available variables
+            var availableVars = execManager.GetAvailableVariables();
+            MessageExchange.Instance.Publish(new MobiFlightVariablesUpdate()
+            {
+                Variables = availableVars.Values.ToList()
+            });
 
             ProjectHasUnsavedChanges = true;
             SetProjectFilePathInTitle();
@@ -683,6 +781,14 @@ namespace MobiFlight.UI
 
         private void ExecManager_OnJoystickConnectedFinished(object sender, EventArgs e)
         {
+            // Joystick discovery continues on a background thread so that DirectInput
+            // enumeration and initialization do not block the UI.
+            if (InvokeRequired)
+            {
+                BeginInvoke(new EventHandler(ExecManager_OnJoystickConnectedFinished), sender, e);
+                return;
+            }
+
             joysticksToolStripMenuItem.DropDownItems.Clear();
 
             var joysticks = execManager.GetJoystickManager().GetJoysticks();
@@ -690,7 +796,6 @@ namespace MobiFlight.UI
             if (joysticks.Count == 0)
             {
                 var item = new ToolStripMenuItem(i18n._tr("uiNone"));
-                item.Click += peripheralsToolStripMenuItemClick;
                 joysticksToolStripMenuItem.DropDownItems.Add(item);
 
                 hasConnectedJoysticks = false;
@@ -700,7 +805,6 @@ namespace MobiFlight.UI
                 foreach (var joystick in joysticks)
                 {
                     var item = new ToolStripMenuItem(joystick.Name);
-                    item.Click += peripheralsToolStripMenuItemClick;
                     joysticksToolStripMenuItem.DropDownItems.Add(item);
                 }
 
@@ -722,7 +826,6 @@ namespace MobiFlight.UI
                 {
                     Enabled = true
                 };
-                item.Click += peripheralsToolStripMenuItemClick;
                 MIDIDevicesToolStripMenuItem.DropDownItems.Add(item);
 
                 hasConnectedMidiBoards = false;
@@ -732,7 +835,6 @@ namespace MobiFlight.UI
                 foreach (var device in devices)
                 {
                     var item = new ToolStripMenuItem(device.Name);
-                    item.Click += peripheralsToolStripMenuItemClick;
                     MIDIDevicesToolStripMenuItem.DropDownItems.Add(item);
                 }
 
@@ -820,7 +922,7 @@ namespace MobiFlight.UI
             wd.WebsiteUrl = $"https://github.com/MobiFlight/MobiFlight-Connector/releases/tag/{CurrentVersion()}";
             wd.ReleaseNotesClicked += (sender, e) =>
             {
-                Process.Start($"https://github.com/MobiFlight/MobiFlight-Connector/releases/tag/{CurrentVersion()}");
+                ProcessHelpers.OpenUrl($"https://github.com/MobiFlight/MobiFlight-Connector/releases/tag/{CurrentVersion()}");
             };
 
             wd.StartPosition = FormStartPosition.CenterParent;
@@ -899,10 +1001,11 @@ namespace MobiFlight.UI
         private void Form1_FormClosed(object sender, FormClosedEventArgs e)
         {
             AppTelemetry.Instance.TrackShutdown();
-            execManager.Shutdown();
+            execManager?.Shutdown();
             SaveWindowPositionAndZoomLevel();
             Properties.Settings.Default.Save();
-            logPanel1.Shutdown();
+            runningStateBadge?.Dispose();
+            messageServer?.Dispose();
         } //Form1_FormClosed
 
         private void SaveWindowPositionAndZoomLevel()
@@ -974,7 +1077,6 @@ namespace MobiFlight.UI
             MessageExchange.Instance.Publish(new StatusBarUpdate { Value = StartupProgressValue, Text = "Startup.Finished" });
 
             CheckForWasmModuleUpdate();
-            CheckForHubhopUpdate();
 
             UpdateAllConnectionIcons();
 
@@ -988,10 +1090,27 @@ namespace MobiFlight.UI
             // Now we are done with all initialization stuff
             // and now we are ready to look for sims
             execManager.AutoConnectStart();
+
+            // delay the HubHop presets download 
+            // so that we can display the toast correctly
+            Task.Delay(5000).ContinueWith(_ =>
+            {
+                if (IsDisposed || Disposing) return;
+                CheckForHubhopUpdate();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
         private void CheckForHubhopUpdate()
         {
+
+            //Skipping HubHop download for PR Version
+            var CurVersion = Assembly.GetExecutingAssembly().GetName().Version;
+            if (CurVersion.IsDevOrPullRequestBuild())
+            {
+                Log.Instance.log("Skipping HubHop download since this is an unreleased build.", LogSeverity.Info);
+                return;
+            }
+
             if (!WasmModuleUpdater.HubHopPresetsPresent())
             {
                 DownloadHubHopPresets();
@@ -1042,6 +1161,7 @@ namespace MobiFlight.UI
             foreach (MobiFlightModuleInfo moduleInfo in modules)
             {
                 if (moduleInfo.Type == "Ignored") continue;
+                if (moduleInfo.Type == MobiFlightModule.TYPE_BUSYPORT) continue;
 
                 if (moduleInfo.FirmwareInstallPossible())
                 {
@@ -1127,7 +1247,7 @@ namespace MobiFlight.UI
             }
         }
 
-        private DialogResult ShowSettingsDialog(String SelectedTab, MobiFlightModuleInfo SelectedBoard, List<MobiFlightModuleInfo> BoardsForFlashing, List<MobiFlightModule> BoardsForUpdate)
+        public DialogResult ShowSettingsDialog(String SelectedTab, MobiFlightModuleInfo SelectedBoard, List<MobiFlightModuleInfo> BoardsForFlashing, List<MobiFlightModule> BoardsForUpdate)
         {
             SettingsDialog dlg = new SettingsDialog(execManager);
             dlg.StartPosition = FormStartPosition.CenterParent;
@@ -1142,9 +1262,6 @@ namespace MobiFlight.UI
                 case "ArcazeTabPage":
                     dlg.tabControl1.SelectedTab = dlg.ArcazeTabPage;
                     break;
-                case "peripheralsTabPage":
-                    dlg.tabControl1.SelectedTab = dlg.peripheralsTabPage;
-                    break;
             }
             if (SelectedBoard != null)
                 dlg.PreselectedBoard = SelectedBoard;
@@ -1156,6 +1273,8 @@ namespace MobiFlight.UI
                 dlg.MobiFlightModulesForUpdate = BoardsForUpdate;
 
             SettingsDialogActive = true;
+            MessageExchange.Instance.Publish(new OverlayState() { Visible = true });
+
             var dialogResult = dlg.ShowDialog();
             execManager.OnModuleConnected -= dlg.UpdateConnectedModule;
             execManager.OnModuleRemoved -= dlg.UpdateRemovedModule;
@@ -1164,6 +1283,7 @@ namespace MobiFlight.UI
             // Update status bar and new frontend
             UpdateStatusBarModuleInformation();
             execManager.PublishConnectedDevices();
+            MessageExchange.Instance.Publish(new OverlayState() { Visible = false });
 
             return dialogResult;
         }
@@ -1172,29 +1292,43 @@ namespace MobiFlight.UI
         // when updating to a new MobiFlight Version
         private void UpgradeSettingsFromPreviousInstallation()
         {
+            // Perform upgrade step after version update
             if (Properties.Settings.Default.UpgradeRequired)
             {
                 try
                 {
                     Properties.Settings.Default.Upgrade();
+
+                    // Perform optional one-time migration step coming from NET4.8 to NET10
+                    UserSettingsMigration.MigrateLegacySettingsIfNeeded();
                 }
                 catch
                 {
                     // If the properties file is corrupted for some reason catch the exception and
                     // reset back to a default version.
-
                     Properties.Settings.Default.Reset();
                 }
+
+                // mark the upgrade as complete so that we don't do this again next time
                 Properties.Settings.Default.UpgradeRequired = false;
+
                 Properties.Settings.Default.StartedTotal += Properties.Settings.Default.Started;
                 Properties.Settings.Default.Started = 0;
                 Properties.Settings.Default.Save();
             }
         }
 
-        public void checkForUpdateToolStripMenuItem_Click(object sender, EventArgs e)
+        public async void checkForUpdateToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            AutoUpdateChecker.CheckForUpdate();
+            try
+            {
+
+                await AutoUpdateChecker.CheckForUpdate();
+            }
+            catch (Exception ex)
+            {
+                Log.Instance.log($"Error checking for updates: {ex.Message}", LogSeverity.Error);
+            }
         }
 
         void execManager_OnTestModeException(object sender, EventArgs e)
@@ -1222,11 +1356,6 @@ namespace MobiFlight.UI
                 AppTelemetry.Instance.Enabled = Properties.Settings.Default.CommunityFeedback;
             }
 
-            if (e.SettingName == "LogEnabled")
-            {
-                logPanel1.Visible = (bool)e.NewValue;
-                logSplitter.Visible = (bool)e.NewValue;
-            }
         }
 
         private void _autoloadConfig()
@@ -1788,11 +1917,6 @@ namespace MobiFlight.UI
             ShowSettingsDialog("mobiFlightTabPage", moduleInfo, null, null);
         }
 
-        private void peripheralsToolStripMenuItemClick(object sender, EventArgs e)
-        {
-            ShowSettingsDialog("peripheralsTabPage", null, null, null);
-        }
-
         /// <summary>
         /// updates the context menu entries for start and stop depending
         /// on the current application state
@@ -1807,6 +1931,10 @@ namespace MobiFlight.UI
 
                 // The Stop entry
                 contextMenuStripNotifyIcon.Items[1].Enabled = isRunning;
+
+                if (runningStateBadge == null)
+                    runningStateBadge = new RunningStateIconBadge(notifyIcon, this);
+                runningStateBadge.Update(isRunning);
             }
             catch (Exception ex)
             {
@@ -1814,6 +1942,8 @@ namespace MobiFlight.UI
                 Log.Instance.log(ex.Message, LogSeverity.Info);
             }
         }
+
+        private RunningStateIconBadge runningStateBadge;
 
         /// <summary>
         /// present errors to user via message dialog or when minimized via balloon
@@ -1888,6 +2018,9 @@ namespace MobiFlight.UI
                 if (this.WindowState != FormWindowState.Normal)
                     this.WindowState = FormWindowState.Normal;
                 ForceToFront();
+                // Hide() destroys the taskbar button, which takes the overlay with it.
+                // Re-apply the badge now that Show() has created a fresh button.
+                updateNotifyContextMenu(execManager?.IsStarted() ?? false);
             }
 
             execManager?.OnMinimize(minimized);
@@ -1928,6 +2061,27 @@ namespace MobiFlight.UI
         {
             this.Close();
         } //exitToolStripMenuItem_Click()
+
+        /// <summary>
+        /// shuts down the application when user selects save changes
+        /// </summary>
+        public void confirmShutdownSavingChanges()
+        {
+            saveToolStripButton_Click(this, EventArgs.Empty);
+
+            if (!ProjectHasUnsavedChanges) 
+            { 
+                Close();
+            }
+        }
+
+        /// <summary>
+        /// shuts down the application when user selects discard changes
+        /// </summary>
+        public void confirmShutdownDiscardingChanges()
+        {
+            Close();
+        }
 
         /// <summary>
         /// opens file dialog when clicking on according button
@@ -1972,6 +2126,43 @@ namespace MobiFlight.UI
         }
 
         /// <summary>
+        /// Lets the user save a single profile of the current project as a new project file,
+        /// e.g. to share it or to merge it into another project.
+        /// </summary>
+        /// <param name="index">The index of the profile to export.</param>
+        private void OpenExportConfigFileDialog(int index)
+        {
+            // the invalid index is already logged by the ExecutionManager
+            if (index < 0 || index >= execManager.Project.ConfigFiles.Count) return;
+
+            var label = execManager.Project.ConfigFiles[index].Label;
+            var fileName = string.Join("_", (label ?? string.Empty).Split(Path.GetInvalidFileNameChars()));
+
+            SaveFileDialog fd = new SaveFileDialog
+            {
+                FileName = fileName,
+                Filter = fileExtensionSaveFilter
+            };
+
+            if (execManager.Project.FilePath != null)
+            {
+                fd.InitialDirectory = Path.GetDirectoryName(execManager.Project.FilePath);
+            }
+
+            if (DialogResult.OK != fd.ShowDialog()) return;
+
+            try
+            {
+                execManager.Project.ExportConfigFile(index, fd.FileName);
+                Log.Instance.log($"Exported profile \"{label}\" to {fd.FileName}", LogSeverity.Info);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Unable to save: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        /// <summary>
         /// gets triggered when user clicks on recent used file entry
         /// loads the according config
         /// </summary>
@@ -1988,6 +2179,23 @@ namespace MobiFlight.UI
             }
             LoadConfig((sender as ToolStripMenuItem).Text);
         } //recentMenuItem_Click()
+
+        /// <summary>
+        /// Reloads the current project from its file on disk, discarding in-memory changes.
+        /// The frontend confirms with the user before requesting this when there are unsaved changes.
+        /// </summary>
+        public void ReloadProjectFromDisk()
+        {
+            var filePath = execManager.Project?.FilePath;
+            if (string.IsNullOrEmpty(filePath))
+            {
+                Log.Instance.log("Reload requested but the current project has not been saved to a file yet.", LogSeverity.Warn);
+                return;
+            }
+
+            Log.Instance.log($"Reloading project from disk: {filePath}", LogSeverity.Info);
+            LoadConfig(filePath);
+        }
 
         /// <summary>
         /// loads the according config given by filename
@@ -2049,6 +2257,8 @@ namespace MobiFlight.UI
 
             execManager.Stop();
 
+            bool mergeRecorded = false;
+
             try
             {
                 if (!merge)
@@ -2060,7 +2270,26 @@ namespace MobiFlight.UI
                 }
                 else
                 {
-                    execManager.Project.MergeFromProjectFile(fileName);
+                    var additionalProject = new Project
+                    {
+                        FilePath = fileName
+                    };
+
+                    additionalProject.OpenFile();
+
+                    var mergedFiles = additionalProject.ConfigFiles.ToList();
+
+                    if (mergedFiles.Count == 0)
+                    {
+                        return;
+                    }
+
+                    execManager.RecordProfileMerged(mergedFiles);
+                    mergeRecorded = true;
+                    execManager.Project.ConfigFiles =
+                        new ObservableCollection<ConfigFile>(
+                            execManager.Project.ConfigFiles.Concat(mergedFiles)
+                        );
                 }
 
                 ControllerBindingService.PerformAutoBinding(execManager.Project);
@@ -2070,15 +2299,24 @@ namespace MobiFlight.UI
                     if (!configFile.HasDuplicateGuids()) return;
                     Log.Instance.log($"{configFile.FileName} has duplicate GUIDs and will be fixed.", LogSeverity.Warn);
                     configFile.RemoveDuplicateGuids();
-                    ProjectOrConfigFileHasChanged();
+                    if (!merge) ProjectOrConfigFileHasChanged();
                 });
+                mergeRecorded = false;
             }
             catch (InvalidExpressionException)
             {
+                if (mergeRecorded)
+                {
+                    execManager.CancelLastProfileMerge();
+                }
                 // no inputs configured... old format... just ignore
             }
             catch (Exception ex)
             {
+                if (mergeRecorded)
+                {
+                    execManager.CancelLastProfileMerge();
+                }
                 // show that something went wrong opening the file.
                 MessageExchange.Instance.Publish(new Notification()
                 {
@@ -2104,12 +2342,6 @@ namespace MobiFlight.UI
                 // it will automatically gets enabled
                 ResetProjectAndConfigChanges();
             }
-            else
-            {
-                // indicate that the merge changed
-                // the current config and that the user
-                ProjectOrConfigFileHasChanged();
-            }
 
             // Track config loaded event
             AppTelemetry.Instance.ProjectLoaded(execManager.Project);
@@ -2121,6 +2353,13 @@ namespace MobiFlight.UI
 
         private void ResetProjectAndConfigChanges()
         {
+            _projectChangeRevision++;
+
+            _listSeriesRevision = -1;
+            _listSeriesRemaining = 0;
+
+            execManager?.ClearConfigListUndoHistory();
+
             ProjectHasUnsavedChanges = false;
             SetProjectFilePathInTitle();
         }
@@ -2296,16 +2535,6 @@ namespace MobiFlight.UI
         }
 
         /// <summary>
-        /// shows the about form
-        /// </summary>
-        public void AboutToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            AboutForm ab = new AboutForm();
-            ab.StartPosition = FormStartPosition.CenterParent;
-            ab.ShowDialog();
-        } //aboutToolStripMenuItem_Click()
-
-        /// <summary>
         /// resets the config after presenting a message box where user hast to confirm the reset first
         /// </summary>
         public void newFileToolStripMenuItem_Click(CommandMainMenuOptions options)
@@ -2337,13 +2566,20 @@ namespace MobiFlight.UI
             execManager.Stop();
 
             ConfigFile newConfigFile = CreateDefaultConfigFile();
+
             if (!string.IsNullOrEmpty(label))
             {
                 newConfigFile.Label = label;
             }
 
+            int newIndex = execManager.Project.ConfigFiles.Count;
+
+            execManager.RecordProfileAdded(
+                newConfigFile,
+                newIndex
+            );
+
             execManager.Project.ConfigFiles.Add(newConfigFile);
-            ProjectOrConfigFileHasChanged();
 
             ProjectLoaded?.Invoke(this, execManager.Project);
         }
@@ -2489,29 +2725,40 @@ namespace MobiFlight.UI
             }
         }
 
+        public void ShowControllersSettingsDialog()
+        {
+            ShowSettingsDialog("mobiFlightTabPage", null, null, null);
+        }
+
         private void MainForm_FormClosing(object sender, FormClosingEventArgs e)
         {
-            execManager.Stop();
-            if (ProjectHasUnsavedChanges && MessageBox.Show(
-                       i18n._tr("uiMessageConfirmDiscardUnsaved"),
-                       i18n._tr("uiMessageConfirmDiscardUnsavedTitle"),
-                       MessageBoxButtons.YesNo) == DialogResult.Yes)
+            // Closing the form before the execManager
+            // means there is nothing we could ever save, so we just return here.
+            if (execManager == null) return;
+            
+            var shouldConfirmShutdown =
+                e.CloseReason == CloseReason.UserClosing &&
+                ProjectHasUnsavedChanges &&
+                !commandShutdownHandler.IsShutdownConfirmed;
+
+            if (shouldConfirmShutdown)
             {
-                // only cancel closing if not saved before
-                // which is indicated by empty CurrentFilename
-                e.Cancel = (execManager.Project.FilePath == null);
-                saveToolStripButton_Click(this, new EventArgs());
+                e.Cancel = true;
+                MessageExchange.Instance.Publish(new ShutdownConfirmationRequested());
+                return;
             }
+
+            execManager.Stop();
         }
 
         public void documentationToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Process.Start(i18n._tr("WebsiteUrlHelp"));
+            ProcessHelpers.OpenUrl(i18n._tr("WebsiteUrlHelp"));
         }
 
         public void donateToolStripButton_Click(object sender, EventArgs e)
         {
-            Process.Start("https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=7GV3DCC7BXWLY");
+            ProcessHelpers.OpenUrl("https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=7GV3DCC7BXWLY");
         }
 
         /// <summary>
@@ -2697,23 +2944,23 @@ namespace MobiFlight.UI
 
             updater.DownloadAndInstallProgress += progressForm.OnProgressUpdated;
             Task.Run(async () =>
+            {
+                if (!updater.AutoDetectCommunityFolder())
                 {
-                    if (!updater.AutoDetectCommunityFolder())
-                    {
-                        Log.Instance.log(i18n._tr("uiMessageWasmUpdateCommunityFolderNotFound"), LogSeverity.Error);
-                        return;
-                    }
-
-                    if (await updater.InstallWasmEvents())
-                    {
-                        progressForm.DialogResult = DialogResult.OK;
-                    }
-                    else
-                    {
-                        progressForm.DialogResult = DialogResult.No;
-                        Log.Instance.log(i18n._tr("uiMessageWasmEventsInstallationError"), LogSeverity.Error);
-                    }
+                    Log.Instance.log(i18n._tr("uiMessageWasmUpdateCommunityFolderNotFound"), LogSeverity.Error);
+                    return;
                 }
+
+                if (await updater.InstallWasmEvents())
+                {
+                    progressForm.DialogResult = DialogResult.OK;
+                }
+                else
+                {
+                    progressForm.DialogResult = DialogResult.No;
+                    Log.Instance.log(i18n._tr("uiMessageWasmEventsInstallationError"), LogSeverity.Error);
+                }
+            }
             );
 
             if (progressForm.ShowDialog() == DialogResult.OK)
@@ -2752,9 +2999,11 @@ namespace MobiFlight.UI
             {
                 if (await updater.DownloadHubHopPresets())
                 {
-                    Msfs2020HubhopPresetListSingleton.Instance.Clear();
-                    XplaneHubhopPresetListSingleton.Instance.Clear();
                     HubHopState.Result = "Success";
+
+                    var lastModification = WasmModuleUpdater.HubHopPresetTimestamp();
+                    HubHopState.LastUpdate = lastModification;
+                    UpdateHubHopTimestampInStatusBar(lastModification);
                 }
                 else
                 {
@@ -2777,7 +3026,7 @@ namespace MobiFlight.UI
 
         public void openDiscordServer_Click(object sender, EventArgs e)
         {
-            Process.Start("https://discord.gg/U28QeEJpBV");
+            ProcessHelpers.OpenUrl("https://discord.gg/U28QeEJpBV");
         }
 
         private void StatusBarToolStripButton_Click(object sender, EventArgs e)
@@ -2787,17 +3036,17 @@ namespace MobiFlight.UI
 
         public void YouTubeToolStripButton_Click(object sender, EventArgs e)
         {
-            Process.Start("https://www.youtube.com/channel/UCxsoCWDKRyu3MpQKNZEXUYA");
+            ProcessHelpers.OpenUrl("https://www.youtube.com/channel/UCxsoCWDKRyu3MpQKNZEXUYA");
         }
 
         public void HubHopToolStripButton_Click(object sender, EventArgs e)
         {
-            Process.Start("https://hubhop.mobiflight.com/");
+            ProcessHelpers.OpenUrl("https://hubhop.mobiflight.com/");
         }
 
         public void releaseNotesToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Process.Start($"https://github.com/MobiFlight/MobiFlight-Connector/releases/tag/{CurrentVersion()}");
+            ProcessHelpers.OpenUrl($"https://github.com/MobiFlight/MobiFlight-Connector/releases/tag/{CurrentVersion()}");
         }
 
         public static bool ContainsConfigOfSourceType(List<IConfigItem> configItems, Source type)
@@ -2987,6 +3236,12 @@ namespace MobiFlight.UI
         internal void RecentFilesRemove(int index)
         {
             ProjectListManager.RemoveProjectByIndex(index);
+        }
+
+        internal void ToggleLog()
+        {
+            Properties.Settings.Default.LogEnabled = !Properties.Settings.Default.LogEnabled;
+            Properties.Settings.Default.Save();
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

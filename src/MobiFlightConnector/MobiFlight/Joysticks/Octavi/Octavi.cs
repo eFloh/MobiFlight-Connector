@@ -1,6 +1,4 @@
-﻿using HidSharp;
-using HidSharp.Reports;
-using HidSharp.Reports.Input;
+using HidSharp;
 
 namespace MobiFlight.Joysticks.Octavi
 {
@@ -8,11 +6,8 @@ namespace MobiFlight.Joysticks.Octavi
     {
         readonly int VendorId = 0x04D8;
         readonly int ProductId = 0xE6D6;
-        HidStream Stream { get; set; }
-        HidDevice Device { get; set; }
 
-        protected HidDeviceInputReceiver inputReceiver;
-        protected ReportDescriptor reportDescriptor;
+        private readonly HidReportReceiver Receiver = new HidReportReceiver();
         private readonly OctaviHandler octaviHandler;
 
         public Octavi(SharpDX.DirectInput.Joystick joystick, JoystickDefinition definition) : base(joystick, definition)
@@ -38,33 +33,44 @@ namespace MobiFlight.Joysticks.Octavi
                 if (Stream == null)
                 {
                     Stream = Device.Open();
-                    Stream.ReadTimeout = System.Threading.Timeout.Infinite;
-                    reportDescriptor = Device.GetReportDescriptor();
                 }
 
-                if (inputReceiver == null)
+                if (!Receiver.IsRunning)
                 {
-                    inputReceiver = reportDescriptor.CreateHidDeviceInputReceiver();
-                    inputReceiver.Received += InputReceiver_Received;
-                    inputReceiver.Start(Stream);
+                    Receiver.Start(Stream, Device.GetMaxInputReportLength(), OnReportReceived, OnReadError, "Octavi-HID-Reader");
                 }
             }
         }
 
-        private void InputReceiver_Received(object sender, System.EventArgs e)
+        private void OnReportReceived(HidReport inputReport)
         {
-            var inputReceiver = sender as HidDeviceInputReceiver;
-            byte[] inputReportBuffer = new byte[8];
+            ProcessInputReport(inputReport);
+        }
 
-            while (inputReceiver.TryRead(inputReportBuffer, 0, out _))
+        protected void ProcessInputReport(HidReport inputReport)
+        {
+            // The report parser works on the raw report including the report ID byte.
+            OctaviReport report = new OctaviReport();
+            report.parseReport(inputReport.Buffer);
+            var buttonEvents = octaviHandler.DetectButtonEvents(report);
+            foreach (var (buttonIndex, inputEvent) in buttonEvents)
             {
-                OctaviReport report = new OctaviReport();
-                report.parseReport(inputReportBuffer);
-                var buttonEvents = octaviHandler.DetectButtonEvents(report);
-                foreach (var (buttonIndex, inputEvent) in buttonEvents)
-                {
-                    TriggerButtonPress(buttonIndex, inputEvent);
-                }
+                TriggerButtonPress(buttonIndex, inputEvent);
+            }
+
+            this.Update();
+        }
+
+        private void OnReadError(System.Exception exception)
+        {
+            Log.Instance.log($"Octavi read failed, closing connection: {exception.Message}", LogSeverity.Error);
+
+            // Drop the dead connection so the next Update() can reconnect.
+            lock (this)
+            {
+                Stream?.Close();
+                Stream = null;
+                Device = null;
             }
         }
 
@@ -84,26 +90,43 @@ namespace MobiFlight.Joysticks.Octavi
         {
             TriggerButtonPressed(this, new InputEventArgs()
             {
-                Name = Name,
-                DeviceId = Buttons[i].Name,
-                DeviceLabel = Buttons[i].Label,
-                Serial = SerialPrefix + DIJoystick.Information.InstanceGuid.ToString(),
-                Type = DeviceType.Button,
+                Controller = new Base.Controller()
+                {
+                    Name = this.Name,
+                    Serial = this.Serial
+                },
+                Device = new Base.DeviceReference()
+                {
+                    Name = Buttons[i].Name,
+                    Label = Buttons[i].Label,
+                    Type = Buttons[i].Type
+                },
+                InputType = DeviceType.Button,
                 Value = (int)inputEvent
             });
+        }
+
+        private void UpdateShiftModeLed()
+        {
+            /* this will set nothing if the Output device label is not found - disable auto blinking by renaming the output in joystick.json */
+            this.SetOutputDeviceState("Auto Blink Context", (byte)(octaviHandler.IsInShiftMode ? 1 : 0));
         }
 
         public override void Update()
         {
             // Octavi is not a DirectInput device
             // so we have to connect it here.
-            if (Stream == null || inputReceiver == null)
+            if (Stream == null || !Receiver.IsRunning)
             {
                 Connect();
             };
+
             // We don't do anything else
             // because we have a callback for
             // handling the incoming reports
+            // only check for updated shift state and update the outputs if needed.
+            this.UpdateShiftModeLed();
+            this.UpdateOutputDeviceStates();
         }
 
         protected override void EnumerateDevices()
@@ -116,16 +139,12 @@ namespace MobiFlight.Joysticks.Octavi
 
         public override void Shutdown()
         {
+            Receiver.Stop();
+
             if (Stream != null)
             {
                 Stream.Close();
                 Stream = null;
-            }
-
-            if (inputReceiver != null)
-            {
-                inputReceiver.Received -= InputReceiver_Received;
-                inputReceiver = null;
             }
         }
     }
