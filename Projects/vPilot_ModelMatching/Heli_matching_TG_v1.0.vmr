@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelMatchRuleSet>
+	<ModelMatchRule TypeCode="AS50" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="EC35" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="EC45" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="ALO3" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="R44" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="B06" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="B06T" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="B222" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="B407" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="B47J" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="B47G" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="H47" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="G2CA" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="H160" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="H500" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="MI8" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="V500" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="R22" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="R44" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="R66" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="LAMA" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="H269" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="S76" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="AS32" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="GAZL" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="UH1" ModelName="Airbus H135 Corporate" />
+	<ModelMatchRule TypeCode="B429" ModelName="Airbus H135 Corporate" />
+</ModelMatchRuleSet>

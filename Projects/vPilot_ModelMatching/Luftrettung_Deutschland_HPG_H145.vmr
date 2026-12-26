@@ -1,0 +1,44 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModelMatchRuleSet>
+    <ModelMatchRule Callsign="CHX1" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HYAJ//Airbus H145 ADAC Luftrettung D-HYAL" />
+    <ModelMatchRule Callsign="CHX01" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HYAJ//Airbus H145 ADAC Luftrettung D-HYAL" />
+    <ModelMatchRule Callsign="CHX11" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDST" />
+    <ModelMatchRule Callsign="CHX22" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HYAG" />
+    <ModelMatchRule Callsign="CHX26" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HYAM" />
+    <ModelMatchRule Callsign="CHX42" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSJ" />
+    <ModelMatchRule Callsign="CHX47" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSM" />
+    <ModelMatchRule Callsign="CHX51" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSW" />
+    <ModelMatchRule Callsign="CHX54" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSV" />
+    <ModelMatchRule Callsign="CHX55" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSZ" />
+    <ModelMatchRule Callsign="CHX62" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDRF" />
+    <ModelMatchRule Callsign="CHX66" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HYAO" />
+    <ModelMatchRule Callsign="CHX71" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HYAN" />    
+    <ModelMatchRule Callsign="CHX74" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HYAQ" />
+    <ModelMatchRule Callsign="CHX75" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HDOM" />
+    <ModelMatchRule Callsign="CHX76" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HYAH" />
+    <ModelMatchRule Callsign="CHX77" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HYAK" />
+    <ModelMatchRule Callsign="CHX80" TypeCode="EC45" ModelName="Airbus H145 DRF D-HILF" />
+    <ModelMatchRule Callsign="CHX81" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSY" />
+    <ModelMatchRule Callsign="CHX82" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSD" />
+    <ModelMatchRule Callsign="CHX83" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDRZ" />
+    <ModelMatchRule Callsign="CHX84" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDRW" />
+    <ModelMatchRule Callsign="CHX86" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDRW" />
+    <ModelMatchRule Callsign="CHX87" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSQ" />
+    <ModelMatchRule Callsign="CHX88" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSL" />
+    <ModelMatchRule Callsign="CHX89" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDRW" />
+    <ModelMatchRule Callsign="CHX90" TypeCode="EC45" ModelName="Airbus H145 JUH Luftrettung CHX90 D-HJLA" />
+    <ModelMatchRule Callsign="CHX111" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSU" />    
+    <ModelMatchRule Callsign="CHX112" TypeCode="EC45" ModelName="Airbus H145 ADAC Luftrettung D-HYAC" />
+    <ModelMatchRule Callsign="CHX115" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSN" />
+    <ModelMatchRule Callsign="CHXE5" TypeCode="EC45" ModelName="Airbus H145 DRF D-HDSX" />
+    <ModelMatchRule Callsign="JOKER17" TypeCode="EC45" ModelName="Airbus H145 BW LUH SAR 77+04" />
+    <ModelMatchRule Callsign="JOKER12" TypeCode="EC45" ModelName="Airbus H145 BW LUH SAR 77+05" />
+    <ModelMatchRule Callsign="JOKER41" TypeCode="EC45" ModelName="Airbus H145 BW LUH SAR 77+06" />
+    <ModelMatchRule Callsign="JOKER63" TypeCode="EC45" ModelName="Airbus H145 BW LUH SAR 77+07" />
+    <ModelMatchRule Callsign="JOKER74" TypeCode="EC45" ModelName="Airbus H145 BW LUH SAR 77+03" />
+    <ModelMatchRule Callsign="JOKER80" TypeCode="EC45" ModelName="Airbus H145 BW LUH SAR 77+02" />
+    <ModelMatchRule Callsign="JOKER87" TypeCode="EC45" ModelName="Airbus H145 BW LUH SAR 77+01" />
+    <ModelMatchRule Callsign="RESQ41" TypeCode="EC45" ModelName="Airbus H145 BW LUH SAR 77+06" />    
+    <ModelMatchRule Callsign="RESQ63" TypeCode="EC45" ModelName="Airbus H145 BW LUH SAR 77+07" />
+    <ModelMatchRule Callsign="RESQ87" TypeCode="EC45" ModelName="Airbus H145 BW LUH SAR 77+01" />
+</ModelMatchRuleSet>

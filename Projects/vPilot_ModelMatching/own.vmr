@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelMatchRuleSet>
+  <ModelMatchRule CallsignPrefix="CHX20" TypeCode="EC35" ModelName="Eurocopter EC135 Christoph 20//Airbus H135 SAMU" />
+  <ModelMatchRule CallsignPrefix="CHX28" TypeCode="EC35" ModelName="Eurocopter EC135 Christoph 28//Airbus H135 SAMU" />
+  <ModelMatchRule CallsignPrefix="CHX" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH//Airbus H135 SAMU//Eurocopter EC135 Christoph 20//Eurocopter EC135 Christoph 28//" />
+  <ModelMatchRule CallsignPrefix="PBW" TypeCode="EC35" ModelName="H135 BPOL//Airbus H135 UK Police Air Service//" />
+  <ModelMatchRule CallsignPrefix="BPO" TypeCode="EC35" ModelName="H135 BPOL//Airbus H135 UK Police Air Service//" />
+  <ModelMatchRule CallsignPrefix="BUSSARD" TypeCode="EC35" ModelName="H135 BPOL//Airbus H135 Corporate//Airbus H135 BLUE BIRD" />
+  
+  <ModelMatchRule CallsignPrefix="RESQ" TypeCode="EC35" ModelName="Airbus H135 SAMU//Airbus H135 Norsk Luftambulanse" />
+  <ModelMatchRule CallsignPrefix="RESQ" TypeCode="EC45" ModelName="Airbus H135 SAMU//Airbus H135 Norsk Luftambulanse" />
+
+  <ModelMatchRule CallsignPrefix="CHX20" TypeCode="EC45" ModelName="Eurocopter EC135 Christoph 20//Airbus H135 SAMU" />
+  <ModelMatchRule CallsignPrefix="CHX28" TypeCode="EC45" ModelName="Eurocopter EC135 Christoph 28//Airbus H135 SAMU" />
+  <ModelMatchRule CallsignPrefix="CHX" TypeCode="EC45" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH//Airbus H135 SAMU//Eurocopter EC135 Christoph 20//Eurocopter EC135 Christoph 28//" />
+  <ModelMatchRule CallsignPrefix="PBW" TypeCode="EC45" ModelName="H135 BPOL//Airbus H135 UK Police Air Service//" />
+  <ModelMatchRule CallsignPrefix="BPO" TypeCode="EC45" ModelName="H135 BPOL//Airbus H135 UK Police Air Service//" />
+  <ModelMatchRule CallsignPrefix="BUSSARD" TypeCode="EC45" ModelName="H135 BPOL//Airbus H135 Corporate//Airbus H135 BLUE BIRD" />
+
+  <ModelMatchRule TypeCode="EC35" ModelName="Airbus H135 Corporate//Airbus H135 SAMU//Eurocopter EC135 Christoph 20//Eurocopter EC135 Christoph 28//Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH//Airbus H135 SAMU//Eurocopter EC135 Christoph 20//Eurocopter EC135 Christoph 28//" />
+  <ModelMatchRule TypeCode="EC45" ModelName="Airbus H135 Corporate//Airbus H135 SAMU//Eurocopter EC135 Christoph 20//Eurocopter EC135 Christoph 28//Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH//Airbus H135 SAMU//Eurocopter EC135 Christoph 20//Eurocopter EC135 Christoph 28//" />
+
+  <ModelMatchRule CallsignPrefix="DEMO" TypeCode="C172" ModelName="AIGAIM_Generic Cessna 172 Skyhawk - 07" />
+  <ModelMatchRule CallsignPrefix="DE" TypeCode="C172" ModelName="AIGAIM_Generic Cessna 172 Skyhawk - 07//Cessna Skyhawk 172Sp G1000 Kenmore Livery//AIGAIM_Generic Cessna 152 Skyhawk - 01//Cessna Skyhawk 172Sp G1000 01 Livery//AIGAIM_Generic Cessna 172RG Cutlass - CS01//AIGAlM_Generic Cessna 172 Skyhawk - WP09" />
+  <ModelMatchRule CallsignPrefix="DE" TypeCode="C152" ModelName="AIGAIM_Generic Cessna 152 Skyhawk" />
+  <ModelMatchRule TypeCode="C172" ModelName="Cessna Skyhawk 172Sp G1000 01 Livery//Cessna Skyhawk 172Sp G1000 Kenmore Livery//Cessna Skyhawk G1000 Asobo AntenneBayern//Asobo_C172sp_classic Asobo ADAC-WDR" />
+
+  <ModelMatchRule CallsignPrefix="DEMO" TypeCode="C152" ModelName="AIGAIM_Flugschule Hamburg Cessna 152 - D-ETKR" />
+  <ModelMatchRule CallsignPrefix="DEJSU" TypeCode="C152" ModelName="Cessna Skyhawk G1000 D-EJSU" />
+  <ModelMatchRule TypeCode="C152" ModelName="AIGAIM_Generic Cessna 152 Skyhawk - 01//AIGAIM_Generic Cessna 152 - 05//AIGAIM_Generic Cessna 152 - CS04//AIGAIM_Generic Cessna 152 - WP17" />
+
+  <ModelMatchRule TypeCode="BR23" ModelName="Asobo NXCub//Cessna Skyhawk 172Sp G1000 01 Livery//Cessna Skyhawk 172Sp G1000 Kenmore Livery//Cessna Skyhawk G1000 Asobo AntenneBayern//Asobo_C172sp_classic Asobo ADAC-WDR" />
+
+  <ModelMatchRule TypeCode="DA42" ModelName="Baron G58 01 Livery//Baron G58 Kenmore Livery//Asobo Baron G58" />
+
+</ModelMatchRuleSet>

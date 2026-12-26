@@ -1,0 +1,97 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ModelMatchRuleSet>
+    <ModelMatchRule Callsign="CHX1" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />
+    <ModelMatchRule Callsign="CHX2" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX3" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX4" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX5" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HDEC" />
+    <ModelMatchRule Callsign="CHX6" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HBYF" />
+    <ModelMatchRule Callsign="CHX7" TypeCode="EC35" ModelName="Airbus H135 Christoph7" />
+    <ModelMatchRule Callsign="CHX8" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HOFF" />
+    <ModelMatchRule Callsign="CHX9" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX01" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />
+    <ModelMatchRule Callsign="CHX02" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX03" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX04" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX05" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HDEC" />
+    <ModelMatchRule Callsign="CHX06" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HBYF" />
+    <ModelMatchRule Callsign="CHX07" TypeCode="EC35" ModelName="Airbus H135 Christoph7" />
+    <ModelMatchRule Callsign="CHX08" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HOFF" />
+    <ModelMatchRule Callsign="CHX09" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX10" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HRAC" />
+    <ModelMatchRule Callsign="CHX11" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX12" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX13" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX14" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX15" TypeCode="EC35" ModelName="ADAC D-HXBC" />
+    <ModelMatchRule Callsign="CHX16" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HSAN" />
+    <ModelMatchRule Callsign="CHX17" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX18" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HXBC" />
+    <ModelMatchRule Callsign="CHX19" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HBLN" />
+    <ModelMatchRule Callsign="CHX20" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HLFR" />
+    <ModelMatchRule Callsign="CHX21" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HXAD" />
+    <ModelMatchRule Callsign="CHX22" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />
+    <ModelMatchRule Callsign="CHX23" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HKGD" />
+    <ModelMatchRule Callsign="CHX25" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HUTH" />
+    <ModelMatchRule Callsign="CHX26" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />
+    <ModelMatchRule Callsign="CHX27" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX28" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HLCK" />
+    <ModelMatchRule Callsign="CHX29" TypeCode="EC35" ModelName="Airbus H135 Christoph 29" />
+    <ModelMatchRule Callsign="CHX30" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HDMA" />
+    <ModelMatchRule Callsign="CHX31" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HXCB" />
+    <ModelMatchRule Callsign="CHX32" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HXAE" />
+    <ModelMatchRule Callsign="CHX33" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HBYH" />
+    <ModelMatchRule Callsign="CHX34" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX35" TypeCode="EC35" ModelName="Airbus H135 Christoph_2" />
+    <ModelMatchRule Callsign="CHX36" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX37" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX38" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX39" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HPMM" />
+    <ModelMatchRule Callsign="CHX40" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HKUE" />
+    <ModelMatchRule Callsign="CHX41" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX42" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX43" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX44" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX45" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX46" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HLGB" />
+    <ModelMatchRule Callsign="CHX47" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX48" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHBG" />
+    <ModelMatchRule Callsign="CHX49" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX50" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HWFH" />
+    <ModelMatchRule Callsign="CHX51" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX53" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX54" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX55" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX60" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX61" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHTS" />
+    <ModelMatchRule Callsign="CHX62" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX63" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HGWD" />
+    <ModelMatchRule Callsign="CHX64" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX65" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HXCA" />
+    <ModelMatchRule Callsign="CHX66" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />
+    <ModelMatchRule Callsign="CHX70" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HLDM" />
+    <ModelMatchRule Callsign="CHX71" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />    
+    <ModelMatchRule Callsign="CHX74" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />
+    <ModelMatchRule Callsign="CHX75" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />
+    <ModelMatchRule Callsign="CHX76" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />
+    <ModelMatchRule Callsign="CHX77" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />
+    <ModelMatchRule Callsign="CHX80" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX81" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX82" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX83" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX84" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX85" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX86" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX87" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX88" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX89" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX111" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHX112" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HHIT" />
+    <ModelMatchRule Callsign="CHX114" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />
+    <ModelMatchRule Callsign="CHXE1" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HXAD" />
+    <ModelMatchRule Callsign="CHXE2" TypeCode="EC35" ModelName="Airbus H135 ADAC Luftrettung D-HOPI" />
+    <ModelMatchRule Callsign="CHXE5" TypeCode="EC35" ModelName="Airbus H135 DRF-D-HRTA//Airbus H135 DRF-D-HRTB//Airbus H135 DRF-D-HRTC//Airbus H135 DRF-D-HRTD//Airbus H135 DRF-D-HRTE//Airbus H135 DRF-D-HRTF//Airbus H135 DRF-D-HRTG//Airbus H135 DRF-D-HRTH" />    
+    <ModelMatchRule Callsign="RESQ41" TypeCode="EC35" ModelName="Airbus H135 SAR Bundeswehr" />
+    <ModelMatchRule Callsign="RESQ63" TypeCode="EC35" ModelName="Airbus H135 SAR Bundeswehr" />
+    <ModelMatchRule Callsign="RESQ87" TypeCode="EC35" ModelName="Airbus H135 SAR Bundeswehr" />    
+</ModelMatchRuleSet>

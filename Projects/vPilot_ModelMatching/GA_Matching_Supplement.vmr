@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelMatchRuleSet>
+  <ModelMatchRule TypeCode="A5" ModelName="Icon A5 01 Livery//Icon A5 Kenmore Livery" />
+  <ModelMatchRule TypeCode="AS50" ModelName="Airbus H135//Airbus H135 Corporate//Airbus H135 HPG//Airbus H135 BLUE BIRD//Airbus H135 AIRBUS" />
+  <ModelMatchRule TypeCode="AS50" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />
+  <ModelMatchRule TypeCode="B350" ModelName="Beechcraft King Air 350I Global Livery//Beechcraft King Air 350I 01 Livery//Beechcraft King Air 350I Pacifica Livery//Beechcraft King Air 350I Emerald Livery//Beechcraft King Air 350I Orbit Livery//Beechcraft King Air 350I Kenmore Livery//Beechcraft King Air 350i Asobo" />
+  <ModelMatchRule TypeCode="B36T" ModelName="Bonanza G36 Kenmore Livery//Bonanza G36 01 Livery//Bonanza G36 Asobo" />
+  <ModelMatchRule TypeCode="B06" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />
+  <ModelMatchRule TypeCode="B06T" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />  
+  <ModelMatchRule TypeCode="B407" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />
+  <ModelMatchRule TypeCode="B427" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />
+  <ModelMatchRule TypeCode="B429" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />
+  <ModelMatchRule TypeCode="BE33" ModelName="Bonanza G36 Kenmore Livery//Bonanza G36 01 Livery//Bonanza G36 Asobo" />
+  <ModelMatchRule TypeCode="BE35" ModelName="Bonanza G36 Kenmore Livery//Bonanza G36 01 Livery//Bonanza G36 Asobo" />
+  <ModelMatchRule TypeCode="BE36" ModelName="Bonanza G36 Kenmore Livery//Bonanza G36 01 Livery//Bonanza G36 Asobo" />
+  <ModelMatchRule TypeCode="BT36" ModelName="Bonanza G36 Kenmore Livery//Bonanza G36 01 Livery//Bonanza G36 Asobo" />
+  <ModelMatchRule TypeCode="BE55" ModelName="Baron G58 01 Livery//Baron G58 Kenmore Livery//Asobo Baron G58" />
+  <ModelMatchRule TypeCode="BE55" ModelName="Generic Piston Multi Engines Asobo 00" />
+  <ModelMatchRule TypeCode="BE56" ModelName="Baron G58 01 Livery//Baron G58 Kenmore Livery//Asobo Baron G58" />
+  <ModelMatchRule TypeCode="BE56" ModelName="Generic Piston Multi Engines Asobo 00" />
+  <ModelMatchRule TypeCode="BE58" ModelName="Baron G58 01 Livery//Baron G58 Kenmore Livery//Asobo Baron G58" />
+  <ModelMatchRule TypeCode="BE58" ModelName="Generic Piston Multi Engines Asobo 00" />
+  <ModelMatchRule TypeCode="B58T" ModelName="Baron G58 01 Livery//Baron G58 Kenmore Livery//Asobo Baron G58" />
+  <ModelMatchRule TypeCode="B58T" ModelName="Generic Piston Multi Engines Asobo 00" />
+  <ModelMatchRule TypeCode="BK17" ModelName="Airbus H145 Civilian Livery 1//Airbus H145 Civilian Livery 2//Airbus H145 Civilian Livery 3//Airbus H145 Civilian Livery 4//Airbus H145 Luxury Livery 1//Airbus H145 Luxury Livery 2//Airbus H145 Luxury Livery 3//Airbus H145 Luxury Livery 4" />
+  <ModelMatchRule TypeCode="BK17" ModelName="Airbus H135//Airbus H135 Corporate//Airbus H135 HPG//Airbus H135 BLUE BIRD//Airbus H135 AIRBUS" />
+  <ModelMatchRule TypeCode="BK17" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />
+  <ModelMatchRule TypeCode="C152" ModelName="Cessna 152 01 Livery//Cessna 152 Asobo//Cessna 152 Aero 01 Livery//Cessna 152 Kenmore Livery//Cessna 152 Aero Kenmore Livery//Cessna 152 Aero Asobo" />
+  <ModelMatchRule TypeCode="C152" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="C172" ModelName="Cessna Skyhawk 172Sp Classic 01 Livery//Cessna Skyhawk 172Sp G1000 Kenmore Livery//Cessna Skyhawk 172Sp Classic Kenmore Livery//Cessna Skyhawk 172Sp G1000 01 Livery//Cessna Skyhawk G1000 Asobo//Cessna Skyhawk Asobo" />
+  <ModelMatchRule TypeCode="C172" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="C72R" ModelName="Cessna Skyhawk 172Sp Classic 01 Livery//Cessna Skyhawk 172Sp G1000 Kenmore Livery//Cessna Skyhawk 172Sp Classic Kenmore Livery//Cessna Skyhawk 172Sp G1000 01 Livery//Cessna Skyhawk G1000 Asobo//Cessna Skyhawk Asobo" />
+  <ModelMatchRule TypeCode="C72R" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="C208" ModelName="Cessna Grand Caravan Kenmore Livery//Cessna Grand Caravan 01 Livery//Asobo_208B_GRAND_CARAVAN_EX//Cessna Grand Caravan Emerald Livery" />
+  <ModelMatchRule TypeCode="F406" ModelName="Cessna Grand Caravan Kenmore Livery//Cessna Grand Caravan 01 Livery//Asobo_208B_GRAND_CARAVAN_EX//Cessna Grand Caravan Emerald Livery" />
+  <ModelMatchRule TypeCode="C25C" ModelName="Cessna CJ4 Citation 01 Livery//Cessna CJ4 Citation PAacifica//Cessna CJ4 Citation Orbit Livery//Cessna CJ4 Citation Kenmore Livery//Cessna CJ4 Citation Global Livery//Cessna CJ4 Citation Asobo" />
+  <ModelMatchRule TypeCode="C310" ModelName="Milviz 310R CGTER" />
+  <ModelMatchRule TypeCode="C310" ModelName="Baron G58 01 Livery" />
+  <ModelMatchRule TypeCode="C310" ModelName="Generic Piston Multi Engines Asobo 00" />
+  <ModelMatchRule TypeCode="C700" ModelName="Cessna Longitude Kenmore Livery//Cessna Longitude Orbit Livery//Cessna Longitude Pacifica Livery//Cessna Longitude 01 Livery//Cessna Longitude Global Livery//Cessna Longitude Asobo" />
+  <ModelMatchRule TypeCode="C700" ModelName="Generic Private Jet Asobo 00" />
+  <ModelMatchRule TypeCode="CC19" ModelName="Xcub Kenmore Livery//Xcub 01 Livery" />
+  <ModelMatchRule TypeCode="CP10" ModelName="Mudry Cap 10C Kenmore Livery" />
+  <ModelMatchRule TypeCode="CP20" ModelName="Mudry Cap 10C Kenmore Livery" />
+  <ModelMatchRule TypeCode="CP21" ModelName="Mudry Cap 10C Kenmore Livery" />
+  <ModelMatchRule TypeCode="CP23" ModelName="Mudry Cap 10C Kenmore Livery" />
+  <ModelMatchRule TypeCode="DC3" ModelName="Douglas DC-3 DCDIRECT//Douglas DC-3 METAL LEFT//Douglas DC-3 RED YELLOW" />
+  <ModelMatchRule TypeCode="DC3T" ModelName="Douglas DC-3 DCDIRECT//Douglas DC-3 METAL LEFT//Douglas DC-3 RED YELLOW" />
+  <ModelMatchRule TypeCode="DC3S" ModelName="Douglas DC-3 DCDIRECT//Douglas DC-3 METAL LEFT//Douglas DC-3 RED YELLOW" />
+  <ModelMatchRule TypeCode="DA40" ModelName="DA40-NG Asobo//DA 40 NG Kenmore Livery//DA 40 TDI Kenmore Livery//DA40 TDI Asobo" />
+  <ModelMatchRule TypeCode="DR40" ModelName="DR400 Asobo//Mudry Cap 10 C//DR 400 01 Livery//DR 400 Kenmore Livery" />
+  <ModelMatchRule TypeCode="DA62" ModelName="DA62 Asobo//DA 62 01 Livery//DA 62 Kenmore Livery" />
+  <ModelMatchRule TypeCode="DG1T" ModelName="Asobo DG1001E Neo" />
+  <ModelMatchRule TypeCode="DHC2" ModelName="Blackbird Simulations DHC-2 Beaver Wheels N93E" />
+  <ModelMatchRule TypeCode="DH2T" ModelName="Blackbird Simulations DHC-2 Beaver Wheels N93E" />
+  <ModelMatchRule TypeCode="DV20" ModelName="DV 20 Kenmore Livery//DV 20 Livery 01//DV20 Asobo" />
+  <ModelMatchRule TypeCode="DV20" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="E300" ModelName="Extra 330 01 Livery//Extra 330 Livery Microsoft Windows 11" />
+  <ModelMatchRule TypeCode="EC20" ModelName="Airbus H135//Airbus H135 Corporate//Airbus H135 HPG//Airbus H135 BLUE BIRD//Airbus H135 AIRBUS" />
+  <ModelMatchRule TypeCode="EC20" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />
+  <ModelMatchRule TypeCode="EC30" ModelName="Airbus H135//Airbus H135 Corporate//Airbus H135 HPG//Airbus H135 BLUE BIRD//Airbus H135 AIRBUS" />
+  <ModelMatchRule TypeCode="EC30" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />
+  <ModelMatchRule TypeCode="EC35" ModelName="Airbus H135//Airbus H135 Corporate//Airbus H135 HPG//Airbus H135 BLUE BIRD//Airbus H135 AIRBUS" />
+  <ModelMatchRule TypeCode="EC35" ModelName="Airbus H145 Civilian Livery 1//Airbus H145 Civilian Livery 2//Airbus H145 Civilian Livery 3//Airbus H145 Civilian Livery 4//Airbus H145 Luxury Livery 1//Airbus H145 Luxury Livery 2//Airbus H145 Luxury Livery 3//Airbus H145 Luxury Livery 4" />
+  <ModelMatchRule TypeCode="EC35" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />
+  <ModelMatchRule TypeCode="EC45" ModelName="Airbus H145 Civilian Livery 1//Airbus H145 Civilian Livery 2//Airbus H145 Civilian Livery 3//Airbus H145 Civilian Livery 4//Airbus H145 Luxury Livery 1//Airbus H145 Luxury Livery 2//Airbus H145 Luxury Livery 3//Airbus H145 Luxury Livery 4" />
+  <ModelMatchRule TypeCode="EC45" ModelName="Airbus H135//Airbus H135 Corporate//Airbus H135 HPG//Airbus H135 BLUE BIRD//Airbus H135 AIRBUS" />
+  <ModelMatchRule TypeCode="EC45" ModelName="Bell 407 Blue Stripes//Bell 407 Orange Stripes//Bell 407 Red Stripes//Bell 407 Black-Orange//Bell 407 Blue-Gray//Bell 407 Green-Black//Bell 407 Red-Tan//Bell 407 Red-Yellow" />
+  <ModelMatchRule TypeCode="F14" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="F15" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="F18E" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="F18H" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="F18S" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="F35" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="FDCT" ModelName="FlightDesignCT Asobo//Flight Design CT 01 Livery//Flight Design CT Kenmore Livery" />
+  <ModelMatchRule TypeCode="G2CA" ModelName="Asobo Cabri G2" />
+  <ModelMatchRule TypeCode="G21" ModelName="Grumman Goose G-OOSE" />
+  <ModelMatchRule TypeCode="G21M" ModelName="Grumman Goose G-OOSE" />
+  <ModelMatchRule TypeCode="G21T" ModelName="Grumman Goose G-OOSE" />
+  <ModelMatchRule TypeCode="HDJT" ModelName="Cessna CJ4 Citation 01 Livery//Cessna CJ4 Citation PAacifica//Cessna CJ4 Citation Orbit Livery//Cessna CJ4 Citation Kenmore Livery//Cessna CJ4 Citation Global Livery//Cessna CJ4 Citation Asobo" />
+  <ModelMatchRule TypeCode="LS8" ModelName="Asobo LS8 18" />
+  <ModelMatchRule TypeCode="MG29" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="MG31" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="P28" ModelName="Just Flight PA28 Warrior II G-BOZI" />  
+  <ModelMatchRule TypeCode="P28" ModelName="FSLTL_HTAI_P28A_ZZZZ" />
+  <ModelMatchRule TypeCode="P28" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="P28A" ModelName="Just Flight PA28 Warrior II G-BOZI" />    
+  <ModelMatchRule TypeCode="P28A" ModelName="FSLTL_HTAI_P28A_ZZZZ" />
+  <ModelMatchRule TypeCode="P28A" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="P28B" ModelName="Just Flight PA28 Warrior II G-BOZI" />  
+  <ModelMatchRule TypeCode="P28B" ModelName="FSLTL_HTAI_P28A_ZZZZ" />
+  <ModelMatchRule TypeCode="P28B" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="P28R" ModelName="Just Flight PA28 Warrior II G-BOZI" />  
+  <ModelMatchRule TypeCode="P28R" ModelName="FSLTL_HTAI_P28A_ZZZZ" />
+  <ModelMatchRule TypeCode="P28R" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="P28T" ModelName="Just Flight PA28 Warrior II G-BOZI" />  
+  <ModelMatchRule TypeCode="P28T" ModelName="FSLTL_HTAI_P28A_ZZZZ" />
+  <ModelMatchRule TypeCode="P28T" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="PC6" ModelName="Pilatus PC-6 G950 Wheels Livery 01" />
+  <ModelMatchRule TypeCode="PC6S" ModelName="Pilatus PC-6 G950 Wheels Livery 01" />
+  <ModelMatchRule TypeCode="PC6T" ModelName="Pilatus PC-6 G950 Wheels Livery 01" />
+  <ModelMatchRule TypeCode="PIVI" ModelName="Pipistrel 121SW Kenmore Livery//Pipistrel Alpha Electro Asobo" />
+  <ModelMatchRule TypeCode="PIVI" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="PTS1" ModelName="Pitts Special S2S Rufus//Pitts Special S2S Sam//Pitts Special S2S Kenmore Livery" />
+  <ModelMatchRule TypeCode="PTS2" ModelName="Pitts Special S2S Rufus//Pitts Special S2S Sam//Pitts Special S2S Kenmore Livery" />
+  <ModelMatchRule TypeCode="R22" ModelName="Asobo Cabri G2" />
+  <ModelMatchRule TypeCode="R44" ModelName="Robinson R44 Raven II Helicopter//Robinson R44 World Tour" />
+  <ModelMatchRule TypeCode="R44" ModelName="Asobo Cabri G2" />
+  <ModelMatchRule TypeCode="SAVG" ModelName="Savage Cub 01 Livery//Savage Cub Kenmore Livery//Savage Shock Ultra Kenmore Livery//Savage Shock Ultra Asobo//Asobo Savage Cub" />
+  <ModelMatchRule TypeCode="SF50" ModelName="Cessna CJ4 Citation 01 Livery//Cessna CJ4 Citation PAacifica//Cessna CJ4 Citation Orbit Livery//Cessna CJ4 Citation Kenmore Livery//Cessna CJ4 Citation Global Livery//Cessna CJ4 Citation Asobo" />
+  <ModelMatchRule TypeCode="SR22" ModelName="SR 22 Kenmore Livery//SR 22 Livery 01//SR22 Asobo" />
+  <ModelMatchRule TypeCode="SR22" ModelName="Generic Piston Single Engine Asobo 00" />
+  <ModelMatchRule TypeCode="SU27" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="SU30" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="SU34" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="SU35" ModelName="Boeing F/A 18E Super Hornet Asobo" />
+  <ModelMatchRule TypeCode="SU57" ModelName="Boeing F/A 18E Super Hornet Asobo" />  
+  <ModelMatchRule TypeCode="TBM9" ModelName="TBM 930 01 Livery//TBM 930 Kenmore Livery//TBM 930 Asobo" />
+  <ModelMatchRule TypeCode="VL3" ModelName="VL3 Kenmore Livery//VL3 01 Livery" />
+</ModelMatchRuleSet>
